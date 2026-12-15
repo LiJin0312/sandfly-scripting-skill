@@ -100,7 +100,7 @@ AI 会**先问清需求**（希望什么时候干活、在哪个应用、想听�
 
 ## 版本与更新
 
-当前技能版本 `v1.1.0`，内容同步于 2026-12-15，对应 SandFly 0.8.0 / 脚本 API v6（0.8.0 未提升 API 版本）。SandFly 官方更新脚本和宏后，本仓库会跟着更新；每次更新记在 [CHANGELOG.md](CHANGELOG.md)。发布的标签用技能自身版本（如 `v1.1.0`），Release 标题会标出对应的 SandFly API 版本。
+当前技能版本 `v1.1.0`，内容同步于 2026-12-15，对应 SandFly 0.8.0 / 脚本 API v6（0.8.0 未提升 API 版本）。SandFly 官方更新脚本和宏后，本仓库会跟着更新；每次更新记在 [CHANGELOG.md](CHANGELOG.md)。发布的标签用技能自身版本（如 `v1.1.0`），Release 标题会标出对应的 SandFly API 版本。新版本写进 CHANGELOG.md 并提交到 main 后，CI 会自动打标签、打包 zip 并发布 Release，更新说明取 CHANGELOG.md 中对应版本的一节；已发布的版本不会重复发布。
 
 用命令行导入的用户可以检查并更新：
 
