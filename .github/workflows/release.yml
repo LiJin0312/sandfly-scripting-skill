@@ -1,13 +1,26 @@
 name: Release skill zip
 
-# 标签用技能自身版本（如 v1.0.0）；API 版本从 SKILL.md 读取并写进发布标题。
+# 标签用技能自身版本（如 v1.1.0）；API 版本从 SKILL.md 读取并写进发布标题。
+# 自动发布：把新版本写进 CHANGELOG.md 并提交到 main 后，本流程自动打标签、
+# 打包 zip 并发布 Release，更新说明取 CHANGELOG.md 中对应版本的一节。
+# 已发布的版本（标签或 Release 已存在）不会重复发布。
+# 手动推送 v* 标签仍然可以触发发布。
 on:
   push:
+    branches:
+      - main
+    paths:
+      - 'CHANGELOG.md'
+      - '.github/workflows/release.yml'
     tags:
       - 'v*'
 
 permissions:
   contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   release:
@@ -15,19 +28,61 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Determine version
+        id: version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            VERSION="$GITHUB_REF_NAME"
+          else
+            VERSION=$(grep -m1 -oE '^## \[v[0-9]+\.[0-9]+\.[0-9]+\]' CHANGELOG.md | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' || true)
+            if [ -z "$VERSION" ]; then
+              echo "::error::CHANGELOG.md 里找不到形如 ## [v1.2.3] 的版本标题"
+              exit 1
+            fi
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            echo "$VERSION 已经发布过，跳过。"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          elif git rev-parse -q --verify "refs/tags/$VERSION" >/dev/null && [[ "$GITHUB_REF" != "refs/tags/$VERSION" ]]; then
+            echo "标签 $VERSION 已存在但没有 Release；等该标签的推送事件来发布，本次跳过。"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Build skill zip
+        if: steps.version.outputs.publish == 'true'
         run: |
           cd skills
           zip -r ../sandfly-scripting.zip sandfly-scripting
 
       - name: Publish release
+        if: steps.version.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          API_VERSION=$(grep -oE '脚本 API v[0-9]+' skills/sandfly-scripting/SKILL.md | head -n1 | grep -oE 'v[0-9]+')
+          API_VERSION=$(grep -oE '脚本 API v[0-9]+' skills/sandfly-scripting/SKILL.md | head -n1 | grep -oE 'v[0-9]+' || true)
           if [ -z "$API_VERSION" ]; then API_VERSION="unknown"; fi
-          gh release create "$GITHUB_REF_NAME" \
-            sandfly-scripting.zip \
-            --title "SandFly Scripting Skill $GITHUB_REF_NAME (SandFly API $API_VERSION)" \
-            --generate-notes
+          # 取 CHANGELOG.md 中本版本一节作为更新说明（不含版本标题行）。
+          awk -v ver="$VERSION" '
+            $0 ~ "^## \\[" ver "\\]" { found=1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md > release-notes.md
+          ARGS=(--title "SandFly Scripting Skill $VERSION (SandFly API $API_VERSION)")
+          if [[ "$GITHUB_REF" != refs/tags/* ]]; then
+            ARGS+=(--target "$GITHUB_SHA")
+          fi
+          if [ -s release-notes.md ]; then
+            ARGS+=(--notes-file release-notes.md)
+          else
+            ARGS+=(--generate-notes)
+          fi
+          gh release create "$VERSION" sandfly-scripting.zip "${ARGS[@]}"
