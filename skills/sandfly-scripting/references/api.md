@@ -1,14 +1,14 @@
 <!--
   本文件是 SandFly 仓库 docs/scripting.md 的完整副本（Apache License 2.0）。
-  同步日期：2026-12-15；对应 SandFly 0.8.0，脚本 API 版本 6（与 0.7.0 相同）。
+  同步日期：2026-12-28；对应 SandFly 27.0，脚本 API 版本 10。
   文中每个 API 标注的 *Version N* 表示它从第 N 版 API 开始可用；
   若用户设备上的 SandFly 较旧，高版本 API 可能不存在，可用 sf.apiVersion 判断并降级。
   在 SandFly 源码仓库中此文档为权威来源；引擎实现位于
-  talkback/src/phone/java/com/google/android/accessibility/talkback/scripting/。
+  screenreader/src/phone/java/com/google/android/accessibility/talkback/scripting/。
 -->
 # Writing SandFly scripts
 
-This document is the reference for the SandFly script API, version 6. A script is a Lua program that changes how SandFly works in one app or in every app, or adds commands to SandFly. To install and manage scripts, or to make one without code in the script builder, see the [Scripts and custom labels](user-guide/en/20-scripts.md) chapter of the SandFly User Guide.
+This document is the reference for the SandFly script API, version 10. A script is a Lua program that changes how SandFly works in one app or in every app, or adds commands to SandFly. To install and manage scripts, or to make one without code in the script builder, see the [Scripts and custom labels](user-guide/en/21-scripts.md) chapter of the SandFly User Guide.
 
 ## Overview
 
@@ -19,7 +19,7 @@ Scripts run on phones and tablets. Watches and TVs don't run scripts.
 *   Change items without code, with [rules](#rules): relabel or hide an item, read a row as one item, change the reading order, read only some parts of an item, add entries to the Actions menu of an item.
 *   Change what SandFly says for an item, an announcement, a notification or all speech, with [speech hooks](#speech-hooks).
 *   Run code when something happens: an app opens, focus moves, text changes, a list scrolls, a notification arrives. See [Hooks](#hooks).
-*   Add [commands](#commands) that run from a gesture, keyboard shortcut, the SandFly menu or a reading control, and [reading controls](#navigation) that move between items of a kind.
+*   Add [commands](#commands) that run from a gesture, keyboard shortcut, the SandFly menu or a reading control, [reading controls](#navigation) that move between items of a kind, and [reading controls with actions](#reading-controls-with-actions) for the focused item.
 *   Read the screen and act on it: find items, click, scroll, type, touch the screen, press keys, recognize text in a part of the screen.
 *   Speak, play sounds and tones, vibrate, show text on a braille display.
 *   Show dialogs and full-screen windows, keep data and settings, fetch from the internet, translate text, run macros and SandFly commands, open apps, links and settings pages, and change device settings such as Wi-Fi or the volume.
@@ -28,14 +28,14 @@ Scripts run on phones and tablets. Watches and TVs don't run scripts.
 
 *   Use anything its manifest doesn't ask for. The user sees the [permissions](#permissions) before installing, and can turn each one off.
 *   Change SandFly screens, such as SandFly settings. See [SandFly screens](#sandfly-screens).
-*   Read or write files, other than reading the files in its own package. It has no `io`, `os.execute`, `debug` or `package`.
+*   Read or write files, other than reading the files in its own package and, with the `files` permission, text files in [shared storage](#shared-storage). It has no `io`, `os.execute`, `debug` or `package`.
 *   Call Android or Java, unless it has the [`java` permission](#java).
 *   Run for long: each call into a script has 2 seconds. See [Limits](#limits).
 *   Run while SandFly is paused, while **Turn off all scripts** is on, or while the screen is off, unless the user allows it. See [With the screen off](#with-the-screen-off).
 
 ### API versions
 
-This document describes script API version 6. `sf.apiVersion` gives the version of the SandFly a script runs in. Items added after version 1 are marked with the version that added them, such as *Version 2*. Set `minApiVersion` in the manifest to the highest version marked on anything the script uses. Versions 2 to 6 only add to version 1; nothing a version 1 script uses has changed.
+This document describes script API version 10. `sf.apiVersion` gives the version of the SandFly a script runs in. Items added after version 1 are marked with the version that added them, such as *Version 2*. Set `minApiVersion` in the manifest to the highest version marked on anything the script uses. Versions 2 to 10 only add to version 1; nothing a version 1 script uses has changed.
 
 ## Write your first script
 
@@ -48,7 +48,7 @@ local manifest = {
   author = 'Your name',
   version = '1',
   minApiVersion = 6,
-  testedApiVersion = 6,
+  testedApiVersion = 8,
   apps = { 'com.android.settings' },
   permissions = { 'speech' },
   commands = {
@@ -134,10 +134,11 @@ A table with only listed values, such as `{ 'speech', 'screen' }`, is a list. A 
 | `rules` | list | [Rules](#rules) that change items without code. |
 | `commands` | list | [Commands](#commands) the user can run. |
 | `navigation` | list | [Reading controls](#navigation) that move between items of a kind. |
+| `readingControls` | list | *Version 8.* [Reading controls with actions](#reading-controls-with-actions) for the focused item. |
 | `onDemand` | `true` or `false` | *Version 4.* Loads the script only to run one of its commands. See [Scripts loaded on demand](#scripts-loaded-on-demand). |
 | `keepLoaded` | `true` or `false` | *Version 5.* Adds **Keep running with the screen off** to the page of the script. See [With the screen off](#with-the-screen-off). |
 
-SandFly ignores other fields. It refuses a manifest with unknown fields inside rules, queries, actions or navigation entries, and says which field is wrong.
+SandFly ignores other fields. It refuses a manifest with unknown fields inside rules, queries, actions, navigation entries or reading controls, and says which field is wrong.
 
 If `minApiVersion` is higher than the API version of this SandFly, the install dialog, the page of the script and the log say that parts may not work, and the script can still be installed.
 
@@ -170,13 +171,15 @@ Scripts never change SandFly screens, so that **Scripts** in SandFly settings al
 *   Calls that need the `screen`, `actions`, `system` or `dialogs` permission raise an error, as do `sf.commands.run`, `sf.macros.run`, `sf.feedback.mute` and `sf.touch.lock`. These errors don't count toward turning the script off.
 *   `sf.speak` doesn't interrupt, and `sf.speech.stop` does nothing.
 
+[Windows in an activity](#windows-in-an-activity) aren't SandFly screens.
+
 A script can't name SandFly in `apps`. Scripts for all apps stay loaded, so their settings still work. A script with the `java` permission can get past all of this.
 
 ### With the screen off
 
 *Version 5.* A script with `keepLoaded = true`, such as a talking clock or reminders, can stay loaded while the screen is off. The user turns this on with **Keep running with the screen off** on the page of the script; it is off when the script is installed, and a script can't turn it on. Only scripts without `apps` and without `onDemand` can have `keepLoaded`.
 
-While the screen is off, timers, requests and `sf.speak` work, and hooks for the screen, such as `onFocus`, don't run. Timers don't wake the phone, so they can run late while the phone sleeps.
+While the screen is off, timers, requests, `sf.speak` and `onAudioDevice` work, and hooks for the screen, such as `onFocus`, don't run. Timers don't wake the phone, so they can run late while the phone sleeps.
 
 ### Scripts loaded on demand
 
@@ -185,7 +188,7 @@ While the screen is off, timers, requests and `sf.speak` work, and hooks for the
 Variables are lost when the script unloads, so use [`sf.storage`](#storage) for what should last. Hooks run only while the script is loaded. A script loaded on demand:
 
 *   Needs at least one command, and each command has only `id` and `title`. The user assigns them in **Commands**.
-*   Can't have `apps`, `rules`, `navigation` or button settings.
+*   Can't have `apps`, `rules`, `navigation`, `readingControls` or button settings.
 *   Can't call `sf.bind` or `sf.unbind`.
 
 [examples/wikipedia-search.lua](scripting/examples/wikipedia-search.lua) is a script loaded on demand.
@@ -198,26 +201,29 @@ A call that needs a permission the script doesn't have raises the error "This sc
 
 | Permission | What it allows |
 |---|---|
-| `screen` | Reading the screen: `sf.screen`, the methods of [items](#items) that read the screen, `sf.speech.last()`, recognizing text, and the items given to hooks, commands and actions (without it they are `nil`). The hooks `onFocus`, `onAnnouncement`, `onTextChange`, `onContentChange`, `onScroll`, `onSelectionChange`, `onClick`, `onLongClick` and `onInputFocus`. A script for all apps also needs it to learn which app is in front: `sf.app()`, `onAppEnter`, `onAppLeave` and `onWindowChange`. Rule actions that speak the text of an item. |
+| `screen` | Reading the screen: `sf.screen`, the methods of [items](#items) that read the screen, `sf.speech.last()`, recognizing text, `sf.chart.explore`, and the items given to hooks, commands and actions (without it they are `nil`). The hooks `onFocus`, `onAnnouncement`, `onTextChange`, `onContentChange`, `onScroll`, `onSelectionChange`, `onClick`, `onLongClick` and `onInputFocus`. A script for all apps also needs it to learn which app is in front: `sf.app()`, `onAppEnter`, `onAppLeave` and `onWindowChange`. Rule actions that speak the text of an item. |
 | `actions` | Acting on the screen: the actions of items, `item:focus()`, `item:setText()`, `item:tap()` and the other touches, `sf.screen.click`, `sf.touch`, `sf.keys.type`, `sf.keys.press`, and rule actions other than speaking, and `buttonActions`. |
 | `speech` | `sf.speak`, `sf.message`, `sf.speech.stop`, `sf.braille.show`, `sf.feedback.mute`, rules that change an item, `sf.rules`, changing speech from a speech hook, and the `onSpeech` hook. |
 | `passwords` | The text of password fields, in items and events. Without it, that text is `nil`. |
-| `input` | Commands with their own `gesture`, `keys`, `menu` or `control`, `sf.bind`, `sf.unbind`, `navigation`, `sf.commands.run`, `sf.keys.passAll`, the `onActions` hook, and actions in rules. *Version 6:* commands without their own assignments need no permission; before, every command needed `input`. |
+| `input` | Commands with their own `gesture`, `keys`, `menu` or `control`, `sf.bind`, `sf.unbind`, `navigation`, `readingControls`, `sf.commands.run`, `sf.keys.passAll`, the `onActions` hook, and actions in rules. *Version 6:* commands without their own assignments need no permission; before, every command needed `input`. |
 | `network` | `sf.fetch` and `sf.translate`. |
 | `clipboard` | `sf.clipboard`. |
 | `system` | `sf.system`, `sf.resume`, `sf.device.setVolume`, `sf.device.setRingerMode`, `sf.device.set` and `sf.device.media`. |
 | `notifications` | The `onNotification` hook, which gets the notifications of every app. |
 | `events` | The `onEvent` hook, which gets every accessibility event in every app, including typing. |
 | `dialogs` | `sf.ui`. |
+| `files` | *Version 8.* `sf.files`. See [Shared storage](#shared-storage). |
 | `java` | The `java` module of LuaJava. See [Java](#java). |
 
 These need no permission: sounds, tones and vibration, `sf.speech.isSpeaking`, reading device information, storage, settings, timers, `sf.text`, `sf.readFile`, `require`, `sf.commands.list`, logging, JSON and translations, and `sf.app()` in a script with `apps`.
 
-SandFly marks `passwords`, `network`, `clipboard`, `system`, `notifications`, `events`, `dialogs` and `java` as permissions to allow only for trusted scripts. SandFly refuses a manifest that has `navigation`, or commands with their own `gesture`, `keys`, `menu` or `control`, without `input`.
+SandFly marks `passwords`, `network`, `clipboard`, `system`, `notifications`, `events`, `dialogs`, `files` and `java` as permissions to allow only for trusted scripts. SandFly refuses a manifest that has `navigation` or `readingControls`, or commands with their own `gesture`, `keys`, `menu` or `control`, without `input`.
 
 ### Java
 
 With the `java` permission, a script gets the [`java` module](https://luajava.iroiro.party/api.html) of LuaJava: `java.import`, `java.new`, `java.proxy` and the rest. It can call any Java class in SandFly, with all the access SandFly has, in every app, and no other permission limits it. Anything `sf` doesn't offer needs this permission, such as saving a screenshot to a file or sharing a file with another app.
+
+This includes shared storage: once the user has allowed All files access for SandFly, for a script with the `files` permission, Java code in every script with the `java` permission can use it too. Before the user allows it, SandFly lists those scripts. A script that uses shared storage asks for `files`, with or without `java`, because SandFly opens the Android setting only for that permission.
 
 ```lua
 local Build = java.import('android.os.Build')
@@ -325,11 +331,21 @@ SandFly looks for the item inside the item the Actions menu is for, and then in 
 } }
 ```
 
+*Version 8.* A step can also be `{ command = id }`, which runs a SandFly command, such as `'QUICK_SETTINGS'` or `'BACK'`, as [`sf.commands.run`](#run-sandfly-commands) does, with the permissions that command needs. The step after a command waits up to 3 seconds for its item, as the command can open a window, such as Quick Settings. An action with a command that `sf.commands.run` can't run, a macro, or the Actions menu does nothing, and the log gets a warning.
+
+```lua
+{ title = 'Hotspot', steps = {
+  { command = 'QUICK_SETTINGS' },
+  { click = { contentDescription = 'Hotspot' }, where = 'screen' },
+  { command = 'BACK' },
+} }
+```
+
 ### Find the details of an item
 
 To write a rule or query, you need the id, class, role and texts of the item. These commands, in the **Developer settings** group of **Commands**, show them; assign them to a gesture or add them to the SandFly menu:
 
-*   **Inspect focused item** opens the **Item details** window for the focused item. Its **Items inside** lists the items in the item in reading order, each with its level (1 for the items directly in it), class, Clickable and texts, so that a text can be told apart from a button with the same text.
+*   **Inspect focused item** opens the **Item details** window for the focused item. Its **Items inside** lists the items in the item in reading order, each with its level (1 for the items directly in it), class, Clickable and texts, so that a text can be told apart from a button with the same text. Its **Properties** give the states, actions, list position, bounds, window and depth of the item.
 *   **Copy item details** copies the same details as text.
 *   **Copy screen tree** copies every item of the window, after lines with the app, activity and window title: one line for each item, in order, each item before the items in it. A line has the level (0 for the top item of the window), class, id, role, states, texts, named actions and the script rules that apply, such as `level 5: Button; id: send; clickable, focusable; description: Send`. An item belongs to the nearest line above it with a lower level.
 
@@ -361,6 +377,8 @@ Text fields match the text of the item without trimming, except `contains` and `
 ## Items
 
 Hooks, commands, actions and `sf.screen` give items. An item is a snapshot: its fields don't change when the screen does. Call `item:refresh()` for a new one. A field the item doesn't have is `nil`.
+
+*Version 10.* The items given to `onFocus`, `onActions` and reading controls with actions get each field from SandFly when the script first uses it, so a field first used after `item:refresh()`, or after another call gave the same item, has the newer value. `rawget` and `next` on such an item give only the fields used so far; `pairs` and `json.encode` give all of them. SandFly keeps the last 500 items given to a script; a field first used after the item was dropped is `nil`.
 
 | Field | Value |
 |---|---|
@@ -457,7 +475,7 @@ stop() -- removes it
 
 | Hook | Called | Arguments | Permission |
 |---|---|---|---|
-| `sf.onFocus` | Before SandFly speaks a focused item. | The item, and the text SandFly will say. | `screen` |
+| `sf.onFocus` | Before SandFly speaks a focused item. *Version 10:* only for the items a [filter](#filters-on-items) takes, when given one. | The item, and the text SandFly will say. | `screen` |
 | `sf.onSpeech` | Before SandFly says anything. | The text. | `speech` |
 | `sf.onNotification` | Before SandFly speaks a notification or toast of any app. | `{ package, toast, title, text, category }`, and the text. `toast` is `true` for a toast. | `notifications` |
 | `sf.onAnnouncement` | Before SandFly speaks an announcement of an app the script runs in. | `{ package, text }`, and the text. | `screen` |
@@ -472,13 +490,14 @@ stop() -- removes it
 | `sf.onEvent` | For every accessibility event in every app. | `{ type, package, className, text, contentDescription, beforeText, password, windowId, time }`, with `changeTypes` for content and window changes, and `notification` (as given to `onNotification`) for notifications. `type` is the event type in lower camel case, such as `'viewClicked'` or `'windowStateChanged'`. | `events` |
 | `sf.onSettingChange` | When one of the settings of the script changes, by the user or by `sf.settings.set`. | The key and the new value. | none |
 | `sf.onButton` | When the user presses a button setting of the script. | The key. | none |
-| `sf.onActions` | When SandFly builds the Actions menu for an item. | The item. Return a list of `{ title, run }`. | `input` |
+| `sf.onAudioDevice` | *Version 9.* About 1.5 seconds after an audio output, such as Bluetooth or wired headphones, connects or disconnects. Outputs connected when SandFly starts don't count, nor one that disconnects and connects again within that time. | `{ name, type, connected }`. `type` is `'bluetooth'`, which includes hearing aids, or `'wired'`, which includes USB audio. `connected` is `false` when it disconnected. | none |
+| `sf.onActions` | When SandFly builds the Actions menu for an item. *Version 10:* only for the items a [filter](#filters-on-items) takes, when given one. | The item. Return a list of `{ title, run }`. | `input` |
 
 `node` is the item the event came from, or `nil`. The text of a password field is `nil` without the `passwords` permission. Hooks with `node` get events only from the apps the script runs in. Events from SandFly itself never reach scripts. SandFly drops `onEvent` events while 100 are waiting for the script.
 
 `onAppEnter` also runs when a script loads, with the app in front, and `onAppLeave` when a script with `apps` unloads. `onAppLeave` then has 250 milliseconds.
 
-`sf.onActions` answers at once and can't wait. Each `run` function is called with the item, as a task, so it can wait. The actions come after the actions of the app; *Version 5:* `first = true` puts one before them. The answer must come within 50 milliseconds, or the menu opens without the actions of the script.
+`sf.onActions` answers at once and can't wait. Each `run` function is called with the item, as a task, so it can wait. The actions come after the actions of the app; *Version 5:* `first = true` puts one before them. To list all the actions of a script before those of the app, give each `first = true`. The order is the same in the Actions menu and the **Actions** reading control. The answer must come within 50 milliseconds, or the menu opens without the actions of the script. To keep a long list out of Actions, use a [reading control with actions](#reading-controls-with-actions).
 
 ```lua
 -- Needs screen, actions and input.
@@ -487,6 +506,23 @@ sf.onActions(function(row)
   if reply then
     return { { title = 'Reply', first = true, run = function() reply:click() end } }
   end
+end)
+```
+
+### Filters on items
+
+*Version 10.* `sf.onFocus` and `sf.onActions` take a filter before the function: `sf.onFocus(filter, fn)`. The function is called only for items whose id the filter takes, and SandFly doesn't call the script at all for an item that none of the hook's functions take. Without a filter, the function is called for every item, and SandFly calls the script for every item.
+
+| Key | Value | Takes an item |
+|---|---|---|
+| `id` | text, or a list of texts | whose id is one of them. An id without a colon is compared with the part after `:id/`, as in rules. |
+| `idContains` | text, or a list of texts | whose id contains one of them, with case. |
+
+A filter needs `id`, `idContains` or both, each with up to 100 texts. An item without an id, or every item without the `screen` permission, isn't taken.
+
+```lua
+sf.onFocus({ id = 'timestamp' }, function(item, text)
+  return { before = 'Sent' }
 end)
 ```
 
@@ -532,6 +568,7 @@ commands = {
 | `keys` | Keys, or a list of them. See [Keys](#keys). |
 | `menu` | `true` adds the command to the SandFly menu. |
 | `control` | `true` adds it to the reading controls. Swiping up or down with the control selected runs the command with `direction` set to `'previous'` or `'next'`. |
+| `overKeyboard` | *Version 7.* `true` lets the command run from an assignment in **Commands** while the on-screen braille keyboard is shown, and lets its touches reach the app under the keyboard. See [Over the braille keyboard](#over-the-braille-keyboard). |
 
 A command with `gesture`, `keys`, `menu` or `control` needs the `input` permission. *Version 6:* a command with only `id` and `title` needs no permission; before, every command needed `input`. A script that does a task when its command runs, such as turning on the flashlight, lists only the permissions of the task. A manifest can have up to 50 commands.
 
@@ -552,11 +589,17 @@ The function gets a record:
 
 Return `false`, before waiting for anything, to have SandFly do what the gesture or keys do without the script.
 
-While a script runs, its gestures and keys come before those of SandFly, except the gesture assigned to **Turn all scripts on or off**. When two scripts take the same gesture or keys, app scripts come first, then the order set with **Run earlier** and **Run later** on the pages of the scripts. The user can turn off each gesture and key on the page of the script, or assign others there.
+While a script runs, its keys come before those of SandFly. Its gestures come before those of SandFly in the order the user sets in **Gestures** > **Gesture order**: by default after the gesture profile in use, and before **Gestures on items**, **Gestures in apps** and the **Gestures** screen. The gesture assigned to **Turn all scripts on or off** never goes to scripts. When two scripts take the same gesture or keys, app scripts come first, then the order set with **Run earlier** and **Run later** on the pages of the scripts. The user can turn off each gesture and key on the page of the script, or assign others there.
 
 *Version 4.* Every command of a script that is on is listed in **Commands** > **Scripts**, as the name of the script and the title of the command, such as **Hello: Say hello**. From there the user assigns it to a gesture, a keyboard shortcut, the SandFly menu, a custom menu, a custom reading control or the gestures of an app, as with the commands of SandFly; `event.via` is then `'command'`. These assignments aren't shown on the page of the script.
 
 If a command runs while its script is off, in an app the script doesn't run in, or on a SandFly screen, SandFly says "Script not running on this screen".
+
+### Over the braille keyboard
+
+*Version 7.* While the on-screen braille keyboard, braille screen input or handwriting is shown, a command assigned in **Commands** doesn't run, and SandFly only plays a sound, because a window opened over the keyboard would hide it. With `overKeyboard = true`, the command runs over the on-screen braille keyboard; over braille screen input and handwriting it still doesn't. Use it only for commands that open no dialog, such as pressing a button. The `gesture` and `keys` of the manifest aren't held back this way, with or without `overKeyboard`.
+
+A touch of an `overKeyboard` command, from `sf.touch` or `item:tap()`, passes through the braille keyboard to the app under it, instead of typing a dot, until the touch ends. Only touches made by the command's own handler pass, also after it [waits](#waiting); touches of hooks, rules, timers and `sf.run` tasks it starts type dots, as do touches of other commands.
 
 ### Keys
 
@@ -588,6 +631,45 @@ navigation = {
 ```
 
 Each entry becomes a reading control with its `title`. Swiping up or down with it selected moves SandFly focus to the next or previous shown item in the window that matches `id`, `match`, or both, and plays a sound when there is none. Navigation needs the `input` permission. A manifest can have up to 20 entries.
+
+## Reading controls with actions
+
+*Version 8.* A reading control with actions works like the **Actions** reading control, with actions that the script gives for the focused item. Use one to keep groups of actions apart, such as playback controls for a voice message, instead of adding them all to Actions. Declare each control in the manifest, then give its actions in code:
+
+```lua
+readingControls = {
+  { id = 'audio', title = 'Audio controls' },
+},
+```
+
+```lua
+-- Needs screen, actions and input.
+sf.onReadingControl('audio', function(row)
+  local play = row:find({ textContains = 'Play' })
+  local forward = row:find('forward_button')
+  if not play or not forward then
+    return nil
+  end
+  return {
+    { title = 'Play', run = function() play:click() end },
+    { title = 'Seek forward', run = function() forward:click() end },
+  }
+end)
+```
+
+| Field | Meaning |
+|---|---|
+| `id` | Required. Letters, digits, `.`, `-` and `_`, up to 64 characters, unique in the manifest. |
+| `title` | Required. The name of the reading control. |
+
+**`sf.onReadingControl(id, fn)`** gives the actions of the control `id`, which the manifest must declare. `fn` gets the focused item and returns a list of `{ title, run }`, as [`sf.onActions`](#hooks) does, or `nil`. A later call for the same `id` replaces the function; the function returned removes it.
+
+*   The control is in the reading controls only while the script runs, and only when the focused item has actions in it: `fn` returns at least one. With nothing focused, it isn't.
+*   With the control selected, swiping down or up says the next or previous action, and double-tap runs the action last said. Before a swipe, and after focus moves, double-tap activates the item.
+*   `fn` answers at once and can't wait, and must answer within 50 milliseconds, which the reading controls of all scripts share for one gesture, or the control isn't offered for that item. SandFly keeps its answer for an item for 1 second, and longer while the 50 milliseconds are used up. Each `run` function is called with the item, as a task, so it can wait.
+*   The user can turn each control off and move it in **Reading controls**, where it is listed under **Scripts** as "Script name: title". Otherwise it follows the reading controls of SandFly and the custom reading controls.
+
+Reading controls with actions need the `input` permission. A manifest can have up to 20. They need Android 11 or later.
 
 ## Speech, sound and vibration
 
@@ -675,7 +757,7 @@ end)
 
 ### Recognizing text
 
-*Version 2.* `sf.screen.recognizeText()` and `item:recognizeText()` take a screenshot and recognize the text in it, on the device. SandFly uses the recognizer for the script of the speech language and the device languages: Latin, Chinese, Japanese, Korean, Devanagari, or Cyrillic once its model is downloaded in **Image and screen descriptions** > **Cyrillic text recognition**. They [wait](#waiting), need `screen` and Android 11 or later, and give `{ text, blocks }`. Each block is `{ text, bounds, lines }`, and each line `{ text, bounds }`, in screen pixels, so a script can tap a line with `sf.touch.tap`.
+*Version 2.* `sf.screen.recognizeText()` and `item:recognizeText()` take a screenshot and recognize the text in it, on the device. SandFly uses the recognizer for the script of the speech language and the device languages: Latin, Chinese, Japanese, Korean, Devanagari, or another script, such as Cyrillic or Arabic, once the model of the language is downloaded in **Image and screen descriptions** > **Text recognition models**. They [wait](#waiting), need `screen` and Android 11 or later, and give `{ text, blocks }`. Each block is `{ text, bounds, lines }`, and each line `{ text, bounds }`, in screen pixels, so a script can tap a line with `sf.touch.tap`.
 
 A script can recognize text twice at once. Android allows only a few screenshots a second, so SandFly tries again twice when Android refuses one, and raises an error after that. Recognition also raises an error when the item isn't on screen.
 
@@ -699,7 +781,7 @@ end
 
 ### Touch the screen
 
-Touching the screen needs Android 11 or later. Points are in screen pixels, 0 or more. While a touch of a script is under way, touches on the screen pass through to apps, so that SandFly doesn't take the touches of the script as gestures.
+Touching the screen needs Android 11 or later. Points are in screen pixels, 0 or more. While a touch of a script is under way, touches on the screen pass through to apps, so that SandFly doesn't take the touches of the script as gestures. On Android 13 and later, a touch starts once no finger is on the screen, so a command of a hold gesture, such as **Swipe down then left and hold**, touches after the finger lifts; if a finger stays on the screen for 10 seconds, the touch isn't made and gives `false`. A touch of a command with `overKeyboard` also passes through the on-screen braille keyboard; see [Over the braille keyboard](#over-the-braille-keyboard).
 
 *   `sf.touch.tap(x, y)` taps a point.
 *   `sf.touch.doubleTap(x, y)` taps a point twice.
@@ -750,17 +832,18 @@ sf.message('Keys go to the game')
 
 ## Macros
 
-*Version 6.* **`sf.macros.run(file, values)`** runs the macro in a file of the script, such as `'macros/reply.json'`, as SandFly runs the macros of the user. The file is up to 1 MB, in the format of the macros in **Export to file**, and SandFly runs the first macro in it. See Macros in the [item files reference](reference/item-files.md#macros).
+*Version 6.* **`sf.macros.run(file, values, opts)`** runs the macro in a file of the script, such as `'macros/reply.json'`, as SandFly runs the macros of the user. The file is up to 1 MB, in the format of the macros in **Export to file**, and SandFly runs the first macro in it. See Macros in the [item files reference](reference/item-files.md#macros).
 
 *   It stops the macro that is running, if any, and gives `true` at once. The steps run after the script carries on, so it can be called from any hook.
-*   `values` is a record of texts the steps use as `{name}`, such as `{ text = item.text }`: up to 200 names of letters, digits, `.`, `-` and `_`, up to 64 characters each, with values up to 10,000 characters. The macro also has the values that macros of the script kept with **Set value**, **Fetch link** and **Translate text**.
+*   *Version 8.* With `opts.ifNoneRunning = true` and a macro running, it leaves that macro running, runs nothing and gives `false`. Use it in hooks that a step can cause, such as `sf.onFocus` and `sf.onWindowChange`: without it, a step that moves focus or opens a window runs the hook, which stops the macro after that step.
+*   `values` is a record of texts the steps use as `{name}`, such as `{ text = item.text }`: up to 200 names of letters, digits, `.`, `-` and `_`, up to 64 characters each, with values up to 10,000 characters. The macro also has the values that macros of the script kept with **Set value**, **Fetch link**, **Translate text** and **Ask AI**.
 *   It raises an error on SandFly screens, for a file that holds no macro, and for a macro that runs **Turn all scripts on or off** or **Turn SandFly keyboard input on or off**.
 
-The script needs the permissions of the steps: `screen` for steps and tests that read the screen or use `{item}`; `screen` and `actions` for steps that press, hold, focus or act on items; `actions` to tap a position, type text or press keys; `speech` to speak; `input` to run commands, with the permissions those commands need as for [`sf.commands.run`](#run-sandfly-commands); `system` to open apps, links, settings pages and the share sheet, set the volume, ringer mode or device controls, press media keys, set timers and alarms, call, message and open the camera; `clipboard` to copy text or use `{clipboard}`; `dialogs` to show a message; and `network` to fetch a link or translate text.
+The script needs the permissions of the steps: `screen` for steps and tests that read the screen or use `{item}` or test the value `item`; `screen` and `actions` for steps that press, hold, focus or act on items; `actions` to tap a position, type text or press keys; `speech` to speak; `input` to run commands, with the permissions those commands need as for [`sf.commands.run`](#run-sandfly-commands); `system` to open apps, links, settings pages and the share sheet, set the volume, ringer mode or device controls, press media keys, set timers and alarms, call, message and open the camera; `clipboard` to copy text, use `{clipboard}` or test the value `clipboard`; `dialogs` to show a message; `network` to fetch a link or translate text; and `network` and `system` to ask AI.
 
 **`sf.macros.stop()`** stops a macro this script started.
 
-The script builder keeps the steps of each command and trigger in a file in `macros/`, and runs it with `sf.macros.run`.
+The script builder keeps the steps of each command and trigger in a file in `macros/`, and runs it with `sf.macros.run`. Triggers, other than a button setting, run it with `ifNoneRunning`.
 
 ## Run SandFly commands
 
@@ -770,7 +853,7 @@ The script builder keeps the steps of each command and trigger in a file in `mac
 
 **`sf.commands.run(id)`** runs a command from the list, as its gesture would, and gives whether it ran. It raises an error for an id not in the list, and on SandFly screens. Needs `input`. These commands also need:
 
-*   `system`: commands that pause or silence SandFly, turn spoken notifications on or off, act on the system (Back, Home, recent apps, previous app, notifications, quick settings, screenshots, lock screen, power menu, all apps, accessibility button), answer or end a call, change the volume, switch the keyboard, use the microphone (dictation, voice commands), turn magnification, the braille display, pass-through or direct touch on or off, and the SandFly Pro commands.
+*   `system`: commands that pause or silence SandFly, turn spoken notifications on or off, act on the system (Back, Home, recent apps, previous app, notifications, quick settings, screenshots, lock screen, power menu, restart and power off, all apps, accessibility button), answer or end a call, change the volume, switch the keyboard, use the microphone (dictation, voice commands), turn magnification, Do Not Disturb, explore by touch, keeping the screen on, the braille display, pass-through or direct touch on or off, and the SandFly Pro commands.
 *   `clipboard`: commands that copy, cut, paste or add to the clipboard, copy text from the screen, the last utterance, the screen tree or item details, select the last spoken phrase, and open the clipboard or speech history.
 
 ```lua
@@ -820,17 +903,30 @@ settings = {
   { key = 'name', type = 'text', title = 'Your name', summary = 'Used in greetings' },
   { key = 'count', type = 'number', title = 'How many' },
   { key = 'reset', type = 'button', title = 'Reset counts' },
+  { key = 'onUnlock', type = 'command', title = 'When unlocked', default = 'TOGGLE_TOUCH_LOCK',
+    options = { { value = 'vibrate', label = 'Vibrate the time' } } },
 },
 ```
 
 | Field | Meaning |
 |---|---|
 | `key` | Required. Letters, digits, `.`, `-` and `_`, up to 64 characters, unique in the script. |
-| `type` | `'switch'` (the default), `'list'`, `'text'`, `'number'` or `'button'`. |
+| `type` | `'switch'` (the default), `'list'`, `'text'`, `'number'`, `'button'` or `'command'` (*Version 7*). |
 | `title` | Required. |
-| `summary` | Text under the title. A list shows its chosen option instead. |
-| `default` | The value before the user changes it. If left out: `false` for a switch, the first option for a list, `''` for text, 0 for a number. |
-| `options` | For a list, required: values, or `{ value, label }` records. |
+| `summary` | Text under the title. A list shows its chosen option instead, and a command setting its chosen command. |
+| `default` | The value before the user changes it. If left out: `false` for a switch, the first option for a list, `''` for text, 0 for a number, `''` (no command) for a command setting. |
+| `options` | For a list, required: values, or `{ value, label }` records. For a command setting, the script's own choices, in the same form. |
+
+*Version 7.* A command setting lets the user choose a SandFly command in the list used to assign a command to a gesture or a volume key press, with its categories and its search. The list has the setting's own `options` first, then **Unassigned**, then the commands of [`sf.commands.list()`](#run-sandfly-commands). The value is the command's id, which [`sf.commands.run`](#run-sandfly-commands) takes, an option's value, or `''` for **Unassigned**, so an option's value can't be empty. `sf.commands.run` needs the `input` permission, and the permissions some commands need, such as `system`. A script handles its own options itself, as in this example:
+
+```lua
+local command = sf.settings.get('onUnlock')
+if command == 'vibrate' then
+  vibrateTime()
+elseif command ~= '' then
+  sf.commands.run(command)
+end
+```
 
 A button has no value. Pressing it calls [`sf.onButton`](#hooks) with its key; while the script is off, SandFly shows "Turn the script on first".
 
@@ -847,16 +943,39 @@ These need the `dialogs` permission. The title of every dialog and window starts
 *   **`sf.ui.alert(message, options)`** shows a message with an OK button, and waits until it closes. `options.title` is the title.
 *   **`sf.ui.confirm(message, options)`** shows a message with OK and Cancel buttons, and gives `true` for OK, otherwise `false`. `options` has `title`, and `ok` and `cancel`, the texts of the buttons.
 *   **`sf.ui.prompt(title, options)`** shows a text field, and gives the text entered, or `nil` if cancelled. `options` has `text`, the text to start with, and `hint`.
-*   **`sf.ui.choose(title, choices, options)`** shows a list of 1 to 500 choices, values or `{ value, label }` records, and gives the chosen value, or `nil`. `options.selected` is the value chosen at first. A list of more than 10 options has a field that filters it.
+*   **`sf.ui.choose(title, choices, options)`** shows a list of 1 to 5,000 choices (500 before SandFly 27.0), values or `{ value, label }` records, and gives the chosen value, or `nil`. `options.selected` is the value chosen at first. A list of more than 10 options has a field that filters it.
 *   **`sf.ui.text(title, text)`** *Version 2* shows text that can be read by line, word or character and selected, and waits until it closes. Use it for results too long to say.
 *   **`sf.ui.dialog(form)`** shows a form, and gives it at once, without waiting.
 *   **`sf.ui.window(form)`** *Version 2* does the same in a window that fills the screen, for a script that works as an app of its own, such as a notepad. Back closes it.
 
 All but `dialog` and `window` [wait](#waiting). *Version 2:* dialogs and windows open over the ones already open, so a script can call `sf.ui.confirm` from a window and the window stays open under it. Up to 8 are open at once; opening another closes the oldest. They close when the script unloads, such as when its app leaves the screen, so keep what the user typed in [`sf.storage`](#storage).
 
+### Windows in an activity
+
+*Version 8.* A form with `activity = true` opens in an activity of the script, for both `sf.ui.window` and `sf.ui.dialog`. The activity has its own entry in the recent apps, with the name of the script. Links, settings and apps that the script opens cover it, and it can be opened again from the recent apps.
+
+```lua
+-- In a command.
+sf.ui.window({
+  title = 'Links',
+  activity = true,
+  items = {
+    { type = 'button', label = 'Open the web page', onClick = function()
+      sf.system.openUrl('https://example.com')
+    end },
+  },
+})
+```
+
+*   It opens only for something the user does in the script: from a command, from an entry of the Actions menu that the script added, or from a function called by an item of a form. The code can [wait](#waiting) first, up to 60 seconds after the last thing the user did. Elsewhere, such as in hooks and timers, and while the device is locked, the call raises an error. While the activity is in front, the script can open more windows in it from anywhere.
+*   Other dialogs and windows that the script opens while its activity is in front belong to the activity, and are covered with it. While another app is in front, they open over that app.
+*   Back closes the top window, and the activity after the last one. Removing the entry from the recent apps closes all of them. Each window that closes calls its `onClose`.
+*   The windows close when the script unloads: when the screen turns off, unless the script is [kept running](#with-the-screen-off), and when SandFly is paused or turned off. Rotating the device doesn't close them.
+*   A script with `apps` can't use it.
+
 ### Forms
 
-A form is `{ title, items, onClose }`. `items` is a list of 1 to 50 items; `onClose` is called with the values when the form closes. Each item has a `type`, an `id` (unique in the form; `item1`, `item2` and so on if left out), and usually a `label`. Any item can have `enabled = false` or `visible = false`.
+A form is `{ title, items, onClose, activity }`. `items` is a list of 1 to 50 items; `onClose` is called with the values when the form closes; `activity` is described in [Windows in an activity](#windows-in-an-activity). Each item has a `type`, an `id` (unique in the form; `item1`, `item2` and so on if left out), and usually a `label`. Any item can have `enabled = false` or `visible = false`.
 
 | Type | Other fields |
 |---|---|
@@ -864,10 +983,12 @@ A form is `{ title, items, onClose }`. `items` is a list of 1 to 50 items; `onCl
 | `heading` | *Version 2.* A label that is a heading, for moving between parts of a window. |
 | `edit` | `value`, `hint`, `number`, `password`, `multiline`, `onChange`. *Version 2:* `readOnly = true` holds text to read and select, not to change; `onSubmit` is called with the text when Done or Enter on the keyboard is pressed in a field of one line. |
 | `switch` | `value`, `onChange`. |
-| `list` | `items`, values or `{ value, label }`; `value`, the chosen value; `onChange`. One item can be chosen. |
-| `items` | *Version 2.* Rows to open, such as the notes of a notepad: `items`, up to 500 values or `{ value, label }`; `empty`, the text shown when there are none; and `actions`, names of actions on each row, in the SandFly **Actions** menu. `onSelect` is called with the value of a row when it is double-tapped, `onLongPress` when it is long-pressed, and `onAction` with the action and the value of the row. |
+| `list` | `items`, up to 5,000 values or `{ value, label }` (500 before SandFly 27.0); `value`, the chosen value; `onChange`. One item can be chosen. |
+| `items` | *Version 2.* Rows to open, such as the notes of a notepad: `items`, up to 5,000 values or `{ value, label }` (500 before SandFly 27.0); `empty`, the text shown when there are none; and `actions`, names of actions on each row, in the SandFly **Actions** menu. `onSelect` is called with the value of a row when it is double-tapped, `onLongPress` when it is long-pressed, and `onAction` with the action and the value of the row. |
 | `slider` | *Version 2.* `min`, `max` and `step`, 0, 100 and 1 if left out, up to 10,000 steps; `value`, `min` if left out; `onChange`. |
 | `button` | `onClick`; `close = true` closes the form after it. |
+
+A `list` or `items` item higher than the form scrolls inside it.
 
 `onChange` is called with the new value and the form, `onClick` with the form, `onSelect`, `onLongPress` and `onSubmit` with the value and the form, and `onAction` with the action, the value and the form. All of them run as tasks and can [wait](#waiting).
 
@@ -877,7 +998,7 @@ A form has these methods:
 *   `form:set(id, changes)` changes an item: any of `value`, `label`, `hint`, `items`, `actions`, `empty`, `min`, `max`, `step`, `enabled` and `visible`.
 *   `form:close()` closes the form. `form.closed` is `true` once it has closed.
 *   `form:wait()` [waits](#waiting) until the form closes, and gives the values.
-*   `form:add(item, options)` *Version 2* adds an item at the end, or after the item with the id `options.after`, and gives its id.
+*   `form:add(item, options)` *Version 2* adds an item at the end, or after the item with the id `options.after`, and gives its id. A form that has 50 items adds none.
 *   `form:remove(id)` *Version 2* removes an item.
 *   `form:focus(id)` *Version 2* moves SandFly focus to an item, or to the first row of an `items` list.
 *   `form:setTitle(title)` *Version 2* changes the title.
@@ -901,7 +1022,7 @@ local values = form:wait()
 These need the `clipboard` permission.
 
 *   **`sf.clipboard.get()`** gives the text on the clipboard, or `nil`.
-*   **`sf.clipboard.set(text)`** puts text on the clipboard.
+*   **`sf.clipboard.set(text)`** puts text on the clipboard. An empty text empties the clipboard.
 
 ## System
 
@@ -913,9 +1034,19 @@ These need the `system` permission.
 
 **`sf.system.apps()`** *Version 2* gives a list of the apps with a launcher icon, `{ package, label }`, by name.
 
+**`sf.system.shizuku()`** *Version 7* gives whether SandFly can run commands through Shizuku, without asking the user anything: `'ready'`, `'not running'` or `'not allowed'`. With **Use root instead of Shizuku** on, `'ready'` means that su gave SandFly root, and `'not allowed'` that it hasn't yet. The Google Play build without the SandFly add-on gives `'not running'`. A script can use what needs Shizuku, such as `sf.keys.press`, when it gives `'ready'`, and do the work another way otherwise.
+
+```lua
+if sf.system.shizuku() == 'ready' then
+  sf.keys.press('enter')
+else
+  -- Press the app's Send button instead.
+end
+```
+
 **`sf.system.openUrl(url)`** *Version 2* opens an `http`, `https`, `mailto`, `tel`, `sms`, `smsto`, `geo` or `market` address in the app for it, and gives whether an app opened it.
 
-**`sf.system.share(text, options)`** *Version 2* opens the Android share sheet with the text. `options` has `title`, the title of the share sheet, and `subject`.
+**`sf.system.share(text, options)`** *Version 2* opens the Android share sheet with the text, and gives whether it opened. `options` has `title`, the title of the share sheet, and `subject`.
 
 **`sf.system.openSettings(page, packageName)`** *Version 2* opens a page of Android settings: `settings` (the default), `wifi`, `bluetooth`, `mobileData`, `airplaneMode`, `nfc`, `location`, `sound`, `display`, `battery`, `batterySaver`, `accessibility`, `apps`, `defaultApps`, `notifications`, `doNotDisturb`, `dateTime`, `language`, `keyboard`, `storage`, `security`, `privacy`, `developer`, `about`, `castScreen` or `hotspot`, or, with a package name, `app` or `appNotifications` for one app. It gives whether the page opened.
 
@@ -1011,7 +1142,7 @@ Put a JSON file for each language in the `locales` folder of the zip, named by l
 }
 ```
 
-SandFly reads the file of the device language, and of the language without its region, with the more specific file winning. It translates the name and description of the script, the titles, summaries and option labels of settings, the labels, speech, states, hints and action titles of rules, and the titles of commands and navigation entries. In code:
+SandFly reads the file of the device language, and of the language without its region, with the more specific file winning. It translates the name and description of the script, the titles, summaries and option labels of settings, the labels, speech, states, hints, action titles and texts before read parts of rules, and the titles of commands and navigation entries. In code:
 
 *   **`sf._(text, params)`** gives the translation of `text`, or `text`, with `{name}` placeholders filled from `params`.
 *   **`sf.ngettext(singular, plural, count, params)`** gives the plural form for `count` in the language, with `{count}` and the other placeholders filled. The translation is looked up by `singular`.
@@ -1048,6 +1179,32 @@ sf.onNotification(function(n, said)
 end)
 ```
 
+## Math and science
+
+*Version 9.* These need no permission, except `item:math()`, `item:chart()` and `sf.chart.explore`, which need `screen`. Math can be written in any form SandFly reads: LaTeX (with or without `$` signs, including `\ce{…}` for chemistry and `\SI{…}{…}` for units), typed math such as `x^2/2`, words such as "x squared over 2", or Nemeth braille in Unicode braille characters. Texts are cut at 20,000 characters.
+
+*   **`sf.math.parse(text)`** gives `{ latex = ..., speech = ..., nemeth = ..., ueb = ..., text = ... }`: the math as LaTeX, as SandFly speaks it, in Nemeth and UEB braille, and as plain text with math characters, such as `x² + 1`. `nil` for an empty text.
+*   **`sf.math.latex(text)`**, **`sf.math.speak(text)`**, **`sf.math.nemeth(text)`**, **`sf.math.ueb(text)`** and **`sf.math.text(text)`** give one of those. `sf.math.speak` gives the words; it doesn't speak them.
+*   **`sf.math.find(text)`** lists the LaTeX parts of a text, such as `$x^2$` in a chat answer: `{ start = ..., stop = ..., latex = ..., speech = ... }`, with `start` and `stop` the positions of the part with its delimiters, from 1, as `string.sub` takes them.
+*   **`sf.math.has(text)`** gives whether a text has math: LaTeX, math characters such as ² and √, or an equation.
+*   **`item:math()`** gives the math of an item, as `sf.math.parse` does: the MathML equation it is in or holds, or the math in its text. `nil` when it has none.
+*   **`sf.science.sequences(text)`** lists the DNA, RNA and protein sequences of a text: `{ kind = 'dna', residues = ..., summary = ..., gc = ... }`, with `kind` `dna`, `rna` or `protein`, the letters without spaces or numbers, what SandFly says for **Explore sequence**'s double-tap, and the GC content in percent.
+*   **`item:chart()`** gives the chart of an item, as **Explore chart** finds it: `{ kind = 'bar', title = ..., x = ..., y = ..., series = { { name = ..., points = { { label = ..., value = ..., text = ... } } } } }`, with `kind` `bar`, `line`, `pie`, `scatter` or `unknown`, and `text` the value as written, such as `45%`. `nil` when it has none. Charts drawn as images aren't read.
+*   **`sf.chart.parse(text)`** gives the chart of a list of labelled values in a text, such as `'Jan: 32, Feb: 40, Mar: 28'`, or `nil`.
+*   **`sf.chart.summary(chart)`** gives what SandFly says for a chart: its kind, points, lowest and highest values and trend.
+*   **`sf.chart.explore(chart)`** starts the chart explorer with a chart, such as one a script builds from an app's data, on the focused item. It gives `false` when no item has focus.
+*   **`sf.science.protein(text)`** gives the protein that the first DNA or RNA sequence of a text codes for, in one-letter codes, up to its first stop codon.
+
+```lua
+sf.onFocus(function(item)
+  local math = item:math()
+  if math then sf.log(math.latex) end
+end)
+
+sf.speak(sf.math.speak('\\frac{1}{2}'))   -- one over two
+sf.speak(sf.math.nemeth('x squared'))      -- ⠭⠘⠆
+```
+
 ## Logs, timers, files and JSON
 
 *   **`print(...)`** and **`sf.log(...)`** write their arguments, joined by spaces, to the **Log** of the script at the info level. **`sf.log.debug`**, **`sf.log.info`**, **`sf.log.warn`** and **`sf.log.error`** write at a level. Tables without a metatable are written as JSON. See [Testing and debugging](#testing-and-debugging).
@@ -1064,13 +1221,33 @@ end)
 *   **`sf.readFile(path)`** *Version 2* gives the text of a file of the package, such as `'data/words.txt'`, up to 1 MB, or `nil` if there is none.
 *   **`json.encode(value)`** and **`json.decode(text)`**, also as `sf.json`, convert between Lua values and JSON text. An empty table is encoded as `[]`, a table with only listed values as a list, and `json.null` stands for `null`. `json.decode` gives `nil` for `null`.
 
+### Shared storage
+
+*Version 8.* `sf.files` reads and changes text files in shared storage, where folders such as Documents and Download are. It needs the `files` permission, and All files access for SandFly in Android settings. Without that access, a call raises an error. If the call comes from a command, an entry of the Actions menu that the script added or an item of a form, SandFly also shows a dialog with **Open settings**, which opens the Android setting. Run the command again after allowing the access.
+
+*   **`sf.files.read(path)`** gives the text of a file, up to 1 MB, or `nil` if there is none.
+*   **`sf.files.write(path, text, options)`** saves text to a file, in place of the text it had, and makes the folders it is in. `options.append = true` adds the text at the end. A file can be up to 1 MB.
+*   **`sf.files.list(path)`** gives the files and folders in a folder, by name: `{ name, folder, size, modified }`, where `folder` is `true` for a folder, `size` is in bytes and `modified` is a time as `os.time()` gives it. It gives `nil` if there is no such folder, and raises an error for more than 2,000 files. Without `path`, it lists the top folder.
+*   **`sf.files.delete(path)`** deletes a file or an empty folder, and gives whether it was deleted.
+
+A path is from the top of shared storage, such as `'Documents/notes.txt'`, or a full path, such as `'/storage/emulated/0/Documents/notes.txt'` or one on a memory card. The `Android` folder, with the files of apps, and everything outside shared storage raise an error.
+
+```lua
+-- In a command.
+sf.files.write('Documents/log.txt', os.date() .. '\n', { append = true })
+```
+
+Shared storage needs Android 11 or later. The Google Play build of SandFly doesn't have it.
+
 ## Gestures
 
-These are the names for `gesture` in commands and `sf.bind`.
+These are the names for `gesture` in commands and `sf.bind`. SandFly refuses a manifest that names a gesture it doesn't have, and `sf.bind` raises an error for one.
 
 `swipeUp`, `swipeDown`, `swipeLeft`, `swipeRight`, `swipeUpThenDown`, `swipeDownThenUp`, `swipeLeftThenRight`, `swipeRightThenLeft`, `swipeUpThenLeft`, `swipeUpThenRight`, `swipeDownThenLeft`, `swipeDownThenRight`, `swipeLeftThenUp`, `swipeLeftThenDown`, `swipeRightThenUp`, `swipeRightThenDown`, `doubleTap`, `doubleTapAndHold`, `twoFingerTap`, `twoFingerDoubleTap`, `twoFingerTripleTap`, `twoFingerTapAndHold`, `twoFingerDoubleTapAndHold`, `twoFingerTripleTapAndHold`, `twoFingerSwipeUp`, `twoFingerSwipeDown`, `twoFingerSwipeLeft`, `twoFingerSwipeRight`, `twoFingerSwipeUpThenLeft`, `twoFingerSwipeUpThenRight`, `twoFingerSwipeDownThenLeft`, `twoFingerSwipeDownThenRight`, `twoFingerSwipeLeftThenUp`, `twoFingerSwipeLeftThenDown`, `twoFingerSwipeRightThenUp`, `twoFingerSwipeRightThenDown`, `twoFingerRotateClockwise`, `twoFingerRotateCounterclockwise`, `threeFingerTap`, `threeFingerDoubleTap`, `threeFingerTripleTap`, `threeFingerQuadrupleTap`, `threeFingerTapAndHold`, `threeFingerDoubleTapAndHold`, `threeFingerTripleTapAndHold`, `threeFingerSwipeUp`, `threeFingerSwipeDown`, `threeFingerSwipeLeft`, `threeFingerSwipeRight`, `fourFingerTap`, `fourFingerDoubleTap`, `fourFingerTripleTap`, `fourFingerDoubleTapAndHold`, `fourFingerSwipeUp`, `fourFingerSwipeDown`, `fourFingerSwipeLeft`, `fourFingerSwipeRight`, `fingerprintSwipeUp`, `fingerprintSwipeDown`, `fingerprintSwipeLeft` and `fingerprintSwipeRight`.
 
-SandFly gestures, which SandFly recognizes only while a command or a script uses them: `tripleTap`, `quadrupleTap`, `edgeSwipeUpFromBottom`, `edgeLongSwipeUpFromBottom`, `edgeSwipeDownFromTopLeft`, `edgeLongSwipeDownFromTopLeft`, `edgeSwipeDownFromTopRight`, `edgeLongSwipeDownFromTopRight`, `edgeSwipeRightFromLeftTop`, `edgeLongSwipeRightFromLeftTop`, `edgeSwipeRightFromLeftBottom`, `edgeLongSwipeRightFromLeftBottom`, `edgeSwipeLeftFromRightTop`, `edgeLongSwipeLeftFromRightTop`, `edgeSwipeLeftFromRightBottom`, `edgeLongSwipeLeftFromRightBottom`, `edgeSwipeUpAlongLeft`, `edgeSwipeDownAlongLeft`, `edgeSwipeUpAlongRight`, `edgeSwipeDownAlongRight`, `edgeSwipeLeftAlongTop`, `edgeSwipeRightAlongTop`, `edgeSwipeLeftAlongBottom`, `edgeSwipeRightAlongBottom`, `cornerTapTopLeft`, `cornerDoubleTapTopLeft`, `cornerTripleTapTopLeft`, `cornerDoubleTapAndHoldTopLeft`, `cornerTripleTapAndHoldTopLeft`, `cornerTapTopRight`, `cornerDoubleTapTopRight`, `cornerTripleTapTopRight`, `cornerDoubleTapAndHoldTopRight`, `cornerTripleTapAndHoldTopRight`, `cornerTapBottomLeft`, `cornerDoubleTapBottomLeft`, `cornerTripleTapBottomLeft`, `cornerDoubleTapAndHoldBottomLeft`, `cornerTripleTapAndHoldBottomLeft`, `cornerTapBottomRight`, `cornerDoubleTapBottomRight`, `cornerTripleTapBottomRight`, `cornerDoubleTapAndHoldBottomRight`, `cornerTripleTapAndHoldBottomRight`, `twoFingerTapThenSwipeUp`, `twoFingerTapThenSwipeDown`, `twoFingerTapThenSwipeLeft`, `twoFingerTapThenSwipeRight`, `twoFingerDoubleTapThenSwipeUp`, `twoFingerDoubleTapThenSwipeDown`, `twoFingerDoubleTapThenSwipeLeft`, `twoFingerDoubleTapThenSwipeRight`, `twoFingerTripleTapThenSwipeUp`, `twoFingerTripleTapThenSwipeDown`, `twoFingerTripleTapThenSwipeLeft`, `twoFingerTripleTapThenSwipeRight`, `threeFingerTapThenSwipeUp`, `threeFingerTapThenSwipeDown`, `threeFingerTapThenSwipeLeft`, `threeFingerTapThenSwipeRight`, `threeFingerDoubleTapThenSwipeUp`, `threeFingerDoubleTapThenSwipeDown`, `threeFingerDoubleTapThenSwipeLeft`, `threeFingerDoubleTapThenSwipeRight`, `threeFingerTripleTapThenSwipeUp`, `threeFingerTripleTapThenSwipeDown`, `threeFingerTripleTapThenSwipeLeft`, `threeFingerTripleTapThenSwipeRight`, `fourFingerTapThenSwipeUp`, `fourFingerTapThenSwipeDown`, `fourFingerTapThenSwipeLeft`, `fourFingerTapThenSwipeRight`, `fourFingerDoubleTapThenSwipeUp`, `fourFingerDoubleTapThenSwipeDown`, `fourFingerDoubleTapThenSwipeLeft`, `fourFingerDoubleTapThenSwipeRight`, `fourFingerTripleTapThenSwipeUp`, `fourFingerTripleTapThenSwipeDown`, `fourFingerTripleTapThenSwipeLeft`, `fourFingerTripleTapThenSwipeRight`, `twoFingerTapThenOneFingerSwipeUp`, `twoFingerTapThenOneFingerSwipeDown`, `twoFingerTapThenOneFingerSwipeLeft`, `twoFingerTapThenOneFingerSwipeRight`, `twoFingerDoubleTapThenOneFingerSwipeUp`, `twoFingerDoubleTapThenOneFingerSwipeDown`, `twoFingerDoubleTapThenOneFingerSwipeLeft`, `twoFingerDoubleTapThenOneFingerSwipeRight`, `twoFingerTripleTapThenOneFingerSwipeUp`, `twoFingerTripleTapThenOneFingerSwipeDown`, `twoFingerTripleTapThenOneFingerSwipeLeft`, `twoFingerTripleTapThenOneFingerSwipeRight`, `twoFingerPinch`, `twoFingerSpread`, `threeFingerPinch`, `threeFingerSpread`, `fourFingerPinch`, `fourFingerSpread`, `twoFingerScrub`, and the swipe-and-hold gestures `swipeUpAndHold`, `swipeDownAndHold`, `swipeLeftAndHold`, `swipeRightAndHold`, `swipeUpThenDownAndHold`, `swipeDownThenUpAndHold`, `swipeLeftThenRightAndHold`, `swipeRightThenLeftAndHold`, `swipeUpThenLeftAndHold`, `swipeUpThenRightAndHold`, `swipeDownThenLeftAndHold`, `swipeDownThenRightAndHold`, `swipeLeftThenUpAndHold`, `swipeLeftThenDownAndHold`, `swipeRightThenUpAndHold` and `swipeRightThenDownAndHold`, and the three-part swipes, named in the same way, such as `swipeRightThenUpThenRight` and `swipeUpThenDownThenUp`, and the two-stroke swipes, such as `swipeRightLiftSwipeUp`, `swipeDownLiftSwipeDown`, `swipeUpThenLeftLiftSwipeRight` and `swipeUpLiftSwipeRightThenDown`, which also need **Time between two-stroke swipes** set. Slides along an edge that is an edge menu go to the menu instead.
+SandFly gestures, which SandFly recognizes only while a command or a script uses them: `tripleTap`, `quadrupleTap`, `edgeSwipeUpFromBottom`, `edgeLongSwipeUpFromBottom`, `edgeSwipeDownFromTopLeft`, `edgeLongSwipeDownFromTopLeft`, `edgeSwipeDownFromTopRight`, `edgeLongSwipeDownFromTopRight`, `edgeSwipeRightFromLeftTop`, `edgeLongSwipeRightFromLeftTop`, `edgeSwipeRightFromLeftBottom`, `edgeLongSwipeRightFromLeftBottom`, `edgeSwipeLeftFromRightTop`, `edgeLongSwipeLeftFromRightTop`, `edgeSwipeLeftFromRightBottom`, `edgeLongSwipeLeftFromRightBottom`, `edgeSwipeUpAlongLeft`, `edgeSwipeDownAlongLeft`, `edgeSwipeUpAlongRight`, `edgeSwipeDownAlongRight`, `edgeSwipeLeftAlongTop`, `edgeSwipeRightAlongTop`, `edgeSwipeLeftAlongBottom`, `edgeSwipeRightAlongBottom`, `cornerTapTopLeft`, `cornerDoubleTapTopLeft`, `cornerTripleTapTopLeft`, `cornerDoubleTapAndHoldTopLeft`, `cornerTripleTapAndHoldTopLeft`, `cornerTapTopRight`, `cornerDoubleTapTopRight`, `cornerTripleTapTopRight`, `cornerDoubleTapAndHoldTopRight`, `cornerTripleTapAndHoldTopRight`, `cornerTapBottomLeft`, `cornerDoubleTapBottomLeft`, `cornerTripleTapBottomLeft`, `cornerDoubleTapAndHoldBottomLeft`, `cornerTripleTapAndHoldBottomLeft`, `cornerTapBottomRight`, `cornerDoubleTapBottomRight`, `cornerTripleTapBottomRight`, `cornerDoubleTapAndHoldBottomRight`, `cornerTripleTapAndHoldBottomRight`, `twoFingerTapThenSwipeUp`, `twoFingerTapThenSwipeDown`, `twoFingerTapThenSwipeLeft`, `twoFingerTapThenSwipeRight`, `twoFingerDoubleTapThenSwipeUp`, `twoFingerDoubleTapThenSwipeDown`, `twoFingerDoubleTapThenSwipeLeft`, `twoFingerDoubleTapThenSwipeRight`, `twoFingerTripleTapThenSwipeUp`, `twoFingerTripleTapThenSwipeDown`, `twoFingerTripleTapThenSwipeLeft`, `twoFingerTripleTapThenSwipeRight`, `threeFingerTapThenSwipeUp`, `threeFingerTapThenSwipeDown`, `threeFingerTapThenSwipeLeft`, `threeFingerTapThenSwipeRight`, `threeFingerDoubleTapThenSwipeUp`, `threeFingerDoubleTapThenSwipeDown`, `threeFingerDoubleTapThenSwipeLeft`, `threeFingerDoubleTapThenSwipeRight`, `threeFingerTripleTapThenSwipeUp`, `threeFingerTripleTapThenSwipeDown`, `threeFingerTripleTapThenSwipeLeft`, `threeFingerTripleTapThenSwipeRight`, `fourFingerTapThenSwipeUp`, `fourFingerTapThenSwipeDown`, `fourFingerTapThenSwipeLeft`, `fourFingerTapThenSwipeRight`, `fourFingerDoubleTapThenSwipeUp`, `fourFingerDoubleTapThenSwipeDown`, `fourFingerDoubleTapThenSwipeLeft`, `fourFingerDoubleTapThenSwipeRight`, `fourFingerTripleTapThenSwipeUp`, `fourFingerTripleTapThenSwipeDown`, `fourFingerTripleTapThenSwipeLeft`, `fourFingerTripleTapThenSwipeRight`, `twoFingerTapThenOneFingerSwipeUp`, `twoFingerTapThenOneFingerSwipeDown`, `twoFingerTapThenOneFingerSwipeLeft`, `twoFingerTapThenOneFingerSwipeRight`, `twoFingerDoubleTapThenOneFingerSwipeUp`, `twoFingerDoubleTapThenOneFingerSwipeDown`, `twoFingerDoubleTapThenOneFingerSwipeLeft`, `twoFingerDoubleTapThenOneFingerSwipeRight`, `twoFingerTripleTapThenOneFingerSwipeUp`, `twoFingerTripleTapThenOneFingerSwipeDown`, `twoFingerTripleTapThenOneFingerSwipeLeft`, `twoFingerTripleTapThenOneFingerSwipeRight`, `twoFingerPinch`, `twoFingerSpread`, `threeFingerPinch`, `threeFingerSpread`, `fourFingerPinch`, `fourFingerSpread`, `twoFingerScrub`, the hold gestures `holdThenTap`, `holdThenDoubleTap`, `holdThenTripleTap`, `holdThenSwipeUp`, `holdThenSwipeDown`, `holdThenSwipeLeft`, `holdThenSwipeRight`, `holdThenSwipeUpThenDown`, `holdThenSwipeDownThenUp`, `holdThenSwipeLeftThenRight`, `holdThenSwipeRightThenLeft`, `holdThenSwipeUpThenLeft`, `holdThenSwipeUpThenRight`, `holdThenSwipeDownThenLeft`, `holdThenSwipeDownThenRight`, `holdThenSwipeLeftThenUp`, `holdThenSwipeLeftThenDown`, `holdThenSwipeRightThenUp`, `holdThenSwipeRightThenDown`, `holdThenTwoFingerTap`, `holdThenTwoFingerDoubleTap`, `holdThenTwoFingerTripleTap`, `holdThenTwoFingerSwipeUp`, `holdThenTwoFingerSwipeDown`, `holdThenTwoFingerSwipeLeft`, `holdThenTwoFingerSwipeRight`, `holdThenTwoFingerSwipeUpThenDown`, `holdThenTwoFingerSwipeDownThenUp`, `holdThenTwoFingerSwipeLeftThenRight`, `holdThenTwoFingerSwipeRightThenLeft`, `holdThenTwoFingerSwipeUpThenLeft`, `holdThenTwoFingerSwipeUpThenRight`, `holdThenTwoFingerSwipeDownThenLeft`, `holdThenTwoFingerSwipeDownThenRight`, `holdThenTwoFingerSwipeLeftThenUp`, `holdThenTwoFingerSwipeLeftThenDown`, `holdThenTwoFingerSwipeRightThenUp`, `holdThenTwoFingerSwipeRightThenDown`, `holdThenThreeFingerTap`, `holdThenThreeFingerDoubleTap`, `holdThenThreeFingerTripleTap`, `holdThenThreeFingerSwipeUp`, `holdThenThreeFingerSwipeDown`, `holdThenThreeFingerSwipeLeft`, `holdThenThreeFingerSwipeRight`, `holdThenThreeFingerSwipeUpThenDown`, `holdThenThreeFingerSwipeDownThenUp`, `holdThenThreeFingerSwipeLeftThenRight`, `holdThenThreeFingerSwipeRightThenLeft`, `holdThenThreeFingerSwipeUpThenLeft`, `holdThenThreeFingerSwipeUpThenRight`, `holdThenThreeFingerSwipeDownThenLeft`, `holdThenThreeFingerSwipeDownThenRight`, `holdThenThreeFingerSwipeLeftThenUp`, `holdThenThreeFingerSwipeLeftThenDown`, `holdThenThreeFingerSwipeRightThenUp`, `holdThenThreeFingerSwipeRightThenDown`, `holdThenEdgeSwipeDownFromTop`, `holdThenEdgeSwipeUpFromBottom`, `holdThenEdgeSwipeRightFromLeft`, `holdThenEdgeSwipeLeftFromRight`, `holdThenEdgeSwipeUpAlongLeft`, `holdThenEdgeSwipeDownAlongLeft`, `holdThenEdgeSwipeUpAlongRight`, `holdThenEdgeSwipeDownAlongRight`, `holdThenEdgeSwipeLeftAlongTop`, `holdThenEdgeSwipeRightAlongTop`, `holdThenEdgeSwipeLeftAlongBottom`, `holdThenEdgeSwipeRightAlongBottom`, `holdThenCornerTapTopLeft`, `holdThenCornerDoubleTapTopLeft`, `holdThenCornerTripleTapTopLeft`, `holdThenCornerTapTopRight`, `holdThenCornerDoubleTapTopRight`, `holdThenCornerTripleTapTopRight`, `holdThenCornerTapBottomLeft`, `holdThenCornerDoubleTapBottomLeft`, `holdThenCornerTripleTapBottomLeft`, `holdThenCornerTapBottomRight`, `holdThenCornerDoubleTapBottomRight`, `holdThenCornerTripleTapBottomRight`, `holdThenTwoFingerRotateClockwise`, `holdThenTwoFingerRotateCounterclockwise`, the same hold gestures with the finger held in a half or a quarter of the screen, named with `holdInTopHalf`, `holdInBottomHalf`, `holdInLeftHalf`, `holdInRightHalf`, `holdInTopLeftQuarter`, `holdInTopRightQuarter`, `holdInBottomLeftQuarter` or `holdInBottomRightQuarter` in place of `hold`, such as `holdInTopHalfThenSwipeRight`, and the swipe-and-hold gestures `swipeUpAndHold`, `swipeDownAndHold`, `swipeLeftAndHold`, `swipeRightAndHold`, `swipeUpThenDownAndHold`, `swipeDownThenUpAndHold`, `swipeLeftThenRightAndHold`, `swipeRightThenLeftAndHold`, `swipeUpThenLeftAndHold`, `swipeUpThenRightAndHold`, `swipeDownThenLeftAndHold`, `swipeDownThenRightAndHold`, `swipeLeftThenUpAndHold`, `swipeLeftThenDownAndHold`, `swipeRightThenUpAndHold` and `swipeRightThenDownAndHold`, and the three-part swipes, named in the same way, such as `swipeRightThenUpThenRight` and `swipeUpThenDownThenUp`, and the two-stroke swipes, such as `swipeRightLiftSwipeUp`, `swipeDownLiftSwipeDown`, `swipeUpThenLeftLiftSwipeRight` and `swipeUpLiftSwipeRightThenDown`, which also need **Time between two-stroke swipes** set. Slides along an edge that is an edge menu go to the menu instead, and so do slides in from that edge while its menu goes in from the edge, with **Slide in from the edge** on.
+
+Back taps and the shake, which SandFly reads from the accelerometer only while a command or a loaded script uses them: `backDoubleTap`, `backTripleTap`, `backQuadrupleTap` and `shake`.
 
 ## Testing and debugging
 
@@ -1085,7 +1262,7 @@ SandFly also writes to the log:
 *   A warning for each rule action whose item isn't found, and, once, for each speech hook that takes longer than the speech deadline.
 *   A warning when the API versions of the manifest don't fit this SandFly.
 
-Log entries reach the Android system log, with the tag `BacktalkScript`, only at the level set in **Developer settings** > **Log output level**. They can hold what is on screen, so the log of the script always has them and the system log doesn't by default.
+Log entries reach the Android system log, with the tag `SandFlyScript`, only at the level set in **Developer settings** > **Log output level**. They can hold what is on screen, so the log of the script always has them and the system log doesn't by default.
 
 ### Errors
 
@@ -1112,18 +1289,20 @@ SandFly turns a script off after 5 errors in a minute, or after it runs out of t
 
 ## Limits
 
-*   A script has 2 seconds to load its main file, and 2 seconds for each call into it, such as a hook or a command. Speech hooks share 30 milliseconds. `onActions` has 250 milliseconds, and its actions reach the menu only if it answers within 50. Searching the screen counts toward that time, and a search stops when the time is up.
+*   A script has 2 seconds to load its main file, and 2 seconds for each call into it, such as a hook or a command. Speech hooks share 30 milliseconds. `onActions` and `sf.onReadingControl` functions have 250 milliseconds, and their actions are used only if they answer within 50. Searching the screen counts toward that time, and a search stops when the time is up.
 *   A task that waits doesn't use its time while it waits; each part between waits has 2 seconds.
 *   A script can use 32 MB of memory. `string.rep` can make text up to 8 MB.
 *   SandFly checks the time and memory every 10,000 Lua instructions, and stops the call with an error that `pcall` can't catch. A single library call, such as a pattern match on long text with several `.-` or `.*`, runs to its end, so keep patterns simple on long text.
-*   A manifest can have up to 500 rules, 100 of them with `match`, 50 commands and 20 navigation entries. A rule can have up to 10 actions, an action up to 10 steps, and `read` up to 12 parts.
+*   A manifest can have up to 500 rules, 100 of them with `match`, 50 commands, 20 navigation entries and 20 reading controls. A rule can have up to 10 actions, an action up to 10 steps, and `read` up to 12 parts.
 *   A script can add 200 rules, have 100 timers, 8 requests, 8 dialogs and windows, and 2 text recognitions at once, and keep 524,288 characters in storage.
 *   Text for speech and dialogs is cut at 20,000 characters, braille text at 1,000, log messages at 4,000, and texts for `sf.text` at 10,000. Keys in `sf.storage` are 1 to 200 characters; keys of settings and ids of commands up to 64.
-*   A `.lua` file is up to 1 MB; a `.zip` file up to 5 MB, 5 MB unpacked, and 200 files. `sf.readFile` and macro files read up to 1 MB.
+*   A `.lua` file is up to 1 MB; a `.zip` file up to 5 MB, 5 MB unpacked, and 200 files. `sf.readFile`, `sf.files` and macro files read up to 1 MB.
 
 ## Publish a script
 
-To share a script, put the `.lua` or `.zip` file in a public repository on GitHub, GitLab, Codeberg, Gitea (gitea.com) or Bitbucket. Users add the repository, or a branch or folder in it, as a script source in **Scripts** > **Script sources** > **Add source**:
+To share a script, upload it to the SandFly directory: open its page in **Scripts** and select **Upload to the SandFly directory**. The first account to upload a manifest `id` owns it, each upload needs a higher `version`, and a copy of a script already in the directory is refused. Any `-- SandFly signature:` line is removed on upload; SandFly's developer signs scripts in the directory after checking them, and only signed versions update installed copies automatically.
+
+You can also put the `.lua` or `.zip` file in a public repository on GitHub, GitLab, Codeberg, Gitea (gitea.com) or Bitbucket. Users add the repository, or a branch or folder in it, as a script source in **Scripts** > **Script sources** > **Add source**:
 
 *   `github.com/owner/repository` or `github.com/owner/repository/tree/main/scripts`
 *   `gitlab.com/group/repository` or `gitlab.com/group/subgroup/repository/-/tree/main/scripts`
@@ -1139,14 +1318,14 @@ SandFly signs the scripts in its own repository, [aaron-gh/sandfly-scripts](http
 
 ## The script builder
 
-**Scripts** > **New script** makes a script without code, with apps, rules, reading controls, commands, triggers, speech changes, settings and Lua code. The [Scripts and custom labels](user-guide/en/20-scripts.md) chapter of the SandFly User Guide describes it, in **Build a script**. For script writers:
+**Scripts** > **New script** makes a script without code, with apps, rules, reading controls, commands, triggers, speech changes, settings and Lua code. The [Scripts and custom labels](user-guide/en/21-scripts.md) chapter of the SandFly User Guide describes it, in **Build a script**. For script writers:
 
 *   A built script is an ordinary script. The builder writes `main.lua` with the manifest, a line of Lua for each command, trigger and speech change, and the text of **Code** > **Lua code** at the end. It keeps the steps of each command and trigger in a file in `macros/`, run with [`sf.macros.run`](#macros).
 *   The builder adds the permissions its parts need to the manifest. **Code** > **Extra permissions** adds others, such as `java`. Lua code is checked for syntax errors before it is saved.
 *   A change that makes a manifest SandFly refuses, such as rules in a script loaded on demand, isn't saved, and SandFly shows why.
 *   **Copy to script builder**, on the page of a script not made in the builder, makes a built copy, with its manifest as parts of the builder, its code as Lua code, and its other files.
 *   **Export script** saves a built script as a `.zip` file, which **Import script** installs, still editable in the builder.
-*   **Build a script with SandFly Pro** and **Change with SandFly Pro** write a built script from a description. Until the user selects **Accept**, the script runs without the `network` and `java` permissions.
+*   **Build a script with SandFly Pro** and **Change with SandFly Pro** write a built script from a description. Until the user selects **Accept**, the script runs without the `network`, `files` and `java` permissions.
 
 ## Example scripts
 

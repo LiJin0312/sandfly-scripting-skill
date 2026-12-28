@@ -1,8 +1,9 @@
 <!--
   本文件是 SandFly 仓库 docs/reference/item-files.md 的完整副本（Apache License 2.0）。
-  同步日期：2026-11-24；对应 SandFly 0.7.0。
-  末尾的“技能补充（do 步骤与额外测试）”由本技能依据脚本/宏实现补充，
-  因为官方条目文件参考尚未列出这些字段；导入前优先以手机导出的条目文件为准。
+  同步日期：2026-12-28；对应 SandFly 27.0。
+  末尾的“技能补充”只保留官方条目文件参考未覆盖的三点；`do` 步骤与
+  `focus_inside`/`value` 测试在 27.0 已进入官方参考，不再补充。
+  导入前优先以手机导出的条目文件为准。
 -->
 # SandFly item files
 
@@ -17,6 +18,7 @@ Each screen of items has Export to file and Import from file. Export to file on 
 | Items | Screen |
 | --- | --- |
 | Macros | Settings > Macros |
+| Gestures | Settings > Gestures (exports the gesture layout in use as a gesture profile) |
 | Gesture profiles | Settings > Gestures > Gesture profiles |
 | Gestures in apps | Settings > Gestures > Gestures in apps |
 | Keyboard shortcuts in apps | Settings > Keyboard shortcuts > Keyboard shortcuts in apps |
@@ -32,11 +34,11 @@ Import from file on any of these screens imports everything in the file. An impo
 
 After an import, SandFly lists what it left out: unknown commands, gestures, keys and settings, entries without a name, and regular expressions it refuses.
 
-Back up and restore > Export file format reference writes this document followed by the gestures, commands and settings of the phone, with the value each setting has now. Give that file to an AI chat together with a description of the items to write.
+Back up and restore > Export file format reference writes this document followed by the gestures, commands, keys, keyboards and settings of the phone, with the value each setting has now. Give that file to an AI chat together with a description of the items to write.
 
 ## The file
 
-An item file is a JSON object. `format` is `"sandfly-items"` and `version` is `1`. Each kind of item is a list under its own name. A file can hold any of the lists, in any order.
+An item file is a JSON object. `format` is `"sandfly-items"` and `version` is `1`. Each kind of item is a list under its own name. A file can hold any of the lists, in any order. A file uploaded to the SandFly directory can also have a `description` text, which the directory shows; importing ignores it.
 
 ```json
 {
@@ -71,7 +73,9 @@ A gesture is written as its key, such as `"pref_shortcut_up"` for Swipe up. The 
 
 ## Keyboard shortcuts
 
-A keyboard shortcut is written as its keys joined with `+`, such as `"SandFly+Shift+Right"` or `"Ctrl+Alt+H"`. `SandFly` is the keymap's SandFly key. Modifiers are `Shift`, `Ctrl`, `Alt`, `Meta`, `Sym` and `Fn`. A key is a letter, a digit, or a name: `Left`, `Right`, `Up`, `Down`, `Enter`, `Space`, `Backspace`, `Delete`, `Escape`, `Tab`, `PageUp`, `PageDown`, `Home`, `End`, `Insert`, `Menu`, `Grave`, `Minus`, `Equals`, `LeftBracket`, `RightBracket`, `Backslash`, `Semicolon`, `Apostrophe`, `Comma`, `Period`, `Slash`, or Android's name for the key without `KEYCODE_`, such as `F5` or `Numpad_5`. Names are not case-sensitive.
+A keyboard shortcut is written as its keys joined with `+`, such as `"SandFly+Shift+Right"` or `"Ctrl+Alt+H"`. `SandFly` is the keymap's SandFly key. Modifiers are `Shift`, `Ctrl`, `Alt`, `Meta`, `Sym` and `Fn`. A key is a letter, a digit, or a name: `Left`, `Right`, `Up`, `Down`, `Center`, `Enter`, `Space`, `Backspace`, `Delete`, `Escape`, `Tab`, `PageUp`, `PageDown`, `Home`, `End`, `Insert`, `Menu`, `Grave`, `Minus`, `Equals`, `LeftBracket`, `RightBracket`, `Backslash`, `Semicolon`, `Apostrophe`, `Comma`, `Period`, `Slash`, or Android's name for the key without `KEYCODE_`, such as `F5` or `Numpad_5`. Names are not case-sensitive.
+
+A shortcut that works only while a text field is edited ends with `while editing`, such as `"Ctrl+B while editing"`, and one that works only in browse mode ends with `in browse mode`, such as `"B in browse mode"`.
 
 A sequence, as in the SandFly keymap, has its first keys, a comma and the second key: `"SandFly+O, H"`. The SandFly key pressed twice is `"SandFly twice"`.
 
@@ -93,7 +97,7 @@ The keyboard phone keymap also takes presses. Modifier keys pressed on their own
 }
 ```
 
-`id` is optional; other items in the file can name the macro by it. `condition` is optional; without it the macro always runs. `app` is optional: the package name of the app the macro runs in, such as `"com.whatsapp"`; without it the macro runs in all apps. A macro without `app` whose `condition` has an `app` test that isn't reversed, and no `"or"`, gets that test's package as its `app`. `"actions": true` lists the macro in the Actions menu of the items of its app, or of all apps. `actionsCondition` is optional, a condition like `condition`: with it, the macro is listed in the Actions menu only while the condition is met, such as `[{ "test": "focused", "label": "Send", "not": true }]`.
+`id` is optional; other items in the file can name the macro by it. `condition` is optional; without it the macro always runs. `app` is optional: the package name of the app the macro runs in, such as `"com.whatsapp"`; without it the macro runs in all apps. A macro without `app` whose `condition` has an `app` test that isn't reversed, and no `"or"`, gets that test's package as its `app`. `"actions": true` lists the macro in the Actions menu of the items of its app, or of all apps. `actionsCondition` is optional, a condition like `condition`: with it, the macro is listed in the Actions menu only while the condition is met, such as `[{ "test": "focused", "label": "Send", "not": true }]`. `"silentStop": true` stops the macro without speech when the item of a step isn't found or a `wait_until` times out. `folder` is optional: the name of the folder that lists the macro on the **Macros** screen, among the folders of its app or of all apps, such as `"Messages"`. A macro without `folder` stays in the folder of the macro it replaces. `onConnect` and `onDisconnect` are optional: the macro runs when an audio output connects or disconnects, `{ "kind": "any" }`, `"bluetooth"`, `"wired"`, or `{ "kind": "named", "name": "Pixel Buds" }` for the output with that name, ignoring case.
 
 Steps, by `type`:
 
@@ -106,10 +110,11 @@ Steps, by `type`:
 | `touch_hold` | `label`, `hold`, `slide`, `distance`, `timeout`, `regex`, `field`, `kind` | Touches the centre of the item and holds for `hold` ms, then slides `distance` dp towards `slide` if set, and lifts |
 | `focus_item` | `label`, `timeout`, `regex`, `field`, `kind` | Moves accessibility focus to the item |
 | `speak_item` | `label`, `timeout`, `regex`, `field`, `kind` | Speaks the item |
-| `act_item` | `act`, `label`, `times`, `timeout`, `regex`, `field`, `kind` | Long-presses or scrolls the item `times` times: `act` is `"long_press"`, `"scroll_forward"` or `"scroll_backward"`. A scroll without `label` scrolls the largest list on screen |
+| `act_item` | `act`, `label`, `times`, `timeout`, `regex`, `field`, `kind` | Long-presses or scrolls the item `times` times, 1 to 1000: `act` is `"long_press"`, `"scroll_forward"` or `"scroll_backward"`. A scroll without `label` scrolls the largest list on screen |
 | `speak_text` | `text` | Speaks the text |
 | `open_app` | `app` | Opens an app: its Open app command |
 | `type_text` | `text`, `replace` | Types the text in the focused field; `replace` replaces its text |
+| `do` | `do`, `text`, `name`, `number` | Does what `do` names; see [Do steps](#do-steps) |
 | `if` | `condition` | Runs the steps up to the next `else_if`, `else` or `end_if` when the condition is met |
 | `else_if` | `condition` | |
 | `else` | | |
@@ -119,7 +124,7 @@ Steps, by `type`:
 | `end_repeat` | | |
 | `exit_loop` | | Leaves the repeat |
 | `stop` | | Stops the macro |
-| `wait_until` | `condition`, `timeout` | Waits until the condition is met; the macro stops after `timeout` ms |
+| `wait_until` | `condition`, `timeout` | Waits until the condition is met; the macro stops after `timeout` ms, from 500 to 600000; 10000 by default |
 
 `timeout` of `tap`, `touch_hold`, `focus_item`, `speak_item` and `act_item` is how long to wait for the item, from 500 to 60000 ms; 3000 by default. `label` is found anywhere in the item's text, description, hint, state or tooltip, ignoring case. With `"regex": true` it is a regular expression. `field` limits the search to `"text"`, `"description"`, `"hint"`, `"state"`, `"tooltip"` or `"id"` (the resource ID). `kind` limits it to items of that type, as `kind` of the `item` test does; without it, any type. `x` and `y` of `tap_position` are from 0 to 10000; the step fails when the position is outside the screen. `hold` of `touch_hold` is from 100 to 600000 ms; 1000 by default. `slide` is `"up"`, `"down"`, `"left"` or `"right"`; without it the touch lifts where it is. `distance` is from 1 to 1000 dp; 100 by default; the end of the slide is kept on the screen. The Speak coordinates command speaks and copies the position of the centre of the focused item. A macro has at most 200 steps.
 
@@ -128,12 +133,45 @@ A condition is a list of tests. Tests are joined with "and"; a test with `"or": 
 | Test | Fields | Met when |
 | --- | --- | --- |
 | `item` | `label`, `kind`, `regex`, `field` | An item on screen contains `label` |
-| `focused` | `label`, `kind`, `regex`, `field` | The focused item contains `label`; an empty `label` matches any |
+| `focused` | `label`, `kind`, `regex`, `field` | The focused item, or an item in it, contains `label`; an empty `label` with a `kind` matches any item of that kind |
+| `focus_inside` | `label`, `regex`, `field` | The focused item is, or is inside, an item whose own text contains `label`, such as a video player found by its resource ID |
+| `value` | `name`, `label`, `regex` | The value `name` contains `label`, ignoring case; an empty `label` matches any value that isn't empty |
 | `app` | `package` | The app of the active window is `package` |
 | `keyboard` | | The on-screen keyboard is shown |
 | `locked` | | The lock screen is shown |
 
 `kind` is optional: `clickable`, `long_clickable`, `editable`, `scrollable`, `adjustable`, `checkable`, `checked`, `selected`, `heading` or `enabled`. `clickable`, `long_clickable` and `checked` also count an item a few levels around the one with the text; `checked` also counts a checked switch or check box in the row the text is in.
+
+### Do steps
+
+A `do` step does what its `do` field names. `text`, `name` and `number` hold what it needs:
+
+| `do` | Fields | What it does |
+| --- | --- | --- |
+| `play_sound` | `text` | Plays a SandFly sound: `focus`, `actionable`, `click`, `longClick`, `scroll`, `listEnter`, `listExit`, `end`, `enter`, `typo` or `beep` |
+| `vibrate` | `number` | Vibrates for `number` ms, 1 to 5000 |
+| `play_tone` | `number` | Plays a tone of `number` Hz, 20 to 20000 |
+| `copy_text` | `text` | Copies the text to the clipboard |
+| `open_link` | `text` | Opens the address; `http`, `https`, `mailto`, `tel`, `sms`, `smsto`, `geo` or `market` |
+| `open_settings` | `text` | Opens a page of Android's settings, such as `wifi`, `bluetooth`, `accessibility` or `battery` |
+| `share_text` | `text` | Shares the text |
+| `set_volume` | `name`, `number` | Sets the volume of `name`, `media` by default, to `number` percent: `media`, `ring`, `notification`, `alarm`, `call`, `system` or `accessibility` |
+| `set_ringer` | `text` | Sets the ringer mode: `normal`, `vibrate` or `silent` |
+| `press_keys` | `text` | Presses keys, separated by spaces or commas, such as `"tab enter"`, through Shizuku |
+| `show_message` | `text` | Shows the text in a dialog and waits until it is closed |
+| `set_value` | `name`, `text` | Keeps the text as the value `name` |
+| `fetch` | `name`, `text` | Fetches the address and keeps the page as the value `name` |
+| `translate` | `name`, `text` | Translates the text and keeps the translation as the value `name` |
+| `ask_ai` | `name`, `text` | Sends the text to the AI service in use and keeps the answer as the value `name` |
+| `device_control` | `name`, `text` | Changes a device setting, such as `wifi`, `flashlight` or `brightness`. A switch takes `on`, `off` or `toggle`; a slider a number, a percent or `+1` or `-1`; a choice an option or `next` |
+| `media` | `text` | Presses a media key: `playPause`, `play`, `pause`, `next`, `previous`, `stop`, `rewind` or `fastForward` |
+| `set_timer` | `number`, `text` | Sets a timer of `number` seconds, with the label `text` |
+| `set_alarm` | `number`, `text` | Sets an alarm at `number` minutes after midnight, with the label `text` |
+| `call` | `text` | Calls the number |
+| `send_message` | `name`, `text` | Opens a text message of `text` to the number `name`, to send |
+| `open_camera` | `text` | Opens the camera, for a video with `video` |
+
+A value name is 1 to 64 letters, digits, dots, dashes or underscores. In the text of `do`, `speak_text` and `type_text` steps, `{name}` is replaced with the value `name`. Values that every run has: `{item}` (the focused item), `{clipboard}`, `{time}`, `{date}`, `{battery}`, `{audio}` (the connected audio outputs) and `{device.wifi}` and the like (the state of a device setting). A run started by `onConnect` or `onDisconnect` also has `{audio.device}`, `{audio.type}` and `{audio.connected}`. Up to 200 values are kept, 10000 characters each.
 
 ## Gesture profiles
 
@@ -149,7 +187,9 @@ A condition is a list of tests. Tests are joined with "and"; a test with `"or": 
 }
 ```
 
-A gesture left out of `gestures` runs what it runs without the profile. `swipesBeforeLift` is optional: Recognize swipes before lifting in this profile. The name Default is taken.
+A gesture left out of `gestures` runs what it runs without the profile. `swipesBeforeLift` is optional: Recognize swipes before lifting in this profile. `swipeHoldOnLift` and `heldTouchExplores` are optional too: Run swipe and hold after lifting and Explore after gestures that run before lifting in this profile. A gesture set to `"DEFAULT"` or `""` is left out. The name Default is taken.
+
+Export to file on the Gestures screen writes the gesture layout in use as one gesture profile, named after the layout, with every gesture. Import from file on the Gestures screen gives the gestures of the file's first gesture profile to the gesture layout in use, instead of adding a profile; gestures left out keep their commands, and `swipesBeforeLift` and the other profiles are not read.
 
 ## Keymaps
 
@@ -170,7 +210,18 @@ A gesture left out of `gestures` runs what it runs without the profile. `swipesB
 
 An imported keymap is a custom keymap; choose it in Settings > Keyboard shortcuts > Choose a keymap. Commands left out of `shortcuts` have no keyboard shortcut in it, so start from an exported keymap to change a few shortcuts. Each command has one shortcut, and two commands can't have the same keys.
 
-`sandFlyKey` is `Meta`, `Alt`, `Ctrl+Alt`, `Ctrl+Meta`, `Insert`, `Numpad Insert`, `Sym`, `Right Alt`, `Ctrl`, `Right Shift` or `Fn`; `Meta` by default. `sequences` is whether shortcuts can be sequences. `arrowsNavigate` is whether arrow keys and other shortcuts without the SandFly key work outside browse mode, as in NVDA. `plainKeys` is optional, `false` by default: whether the SandFly key with a shortcut without it runs that shortcut anywhere, text fields too, as in the keyboard phone keymap.
+`sandFlyKey` is `Meta`, `Alt`, `Ctrl+Alt`, `Ctrl+Meta`, `Insert`, `Numpad Insert`, `Sym`, `Right Alt`, `Ctrl`, `Right Shift` or `Fn`; `Meta` by default. `sequences` is whether shortcuts can be sequences. `arrowsNavigate` is whether arrow keys and other shortcuts without the SandFly key work outside browse mode, as in NVDA. `plainKeys` is optional, `false` by default: whether the SandFly key with a shortcut without it runs that shortcut anywhere, text fields too, as in the keyboard phone keymap. These three are the defaults of the keymap; export writes the values in use.
+
+`behavior` is optional: the settings in **Keymap behavior** that the keymap has of its own. Settings left out take **Defaults for all keymaps**. Its fields are:
+
+- `text_fields`: **Start editing text fields**, `on_reaching`, `on_tab_or_activation` or `on_activation`.
+- `keys`: **Keys without the SandFly key**, `browse_mode`, `outside_editing`, `desktop` or `keyboard_phone`.
+- `sequences`: **Shortcuts of two keys in a row**, `on` or `off`.
+- `presses`: **Double presses and held keys**, `on` or `off`.
+
+```json
+"behavior": { "text_fields": "on_activation", "keys": "desktop" }
+```
 
 ## Gestures and keyboard shortcuts in apps
 
@@ -183,7 +234,7 @@ An imported keymap is a custom keymap; choose it in Settings > Keyboard shortcut
 }
 ```
 
-Each item is one app, by its package name, and replaces what that app had. In `keys`, keys without `SandFly` work without the SandFly key.
+Each item is one app, by its package name, and replaces what that app had. In `keys`, keys without `SandFly` work without the SandFly key. `swipeHoldOnLift` and `heldTouchExplores` are optional, as in gesture profiles, for that app.
 
 ## Settings profiles
 
@@ -194,6 +245,7 @@ Each item is one app, by its package name, and replaces what that app had. In `k
   "web": false,
   "reading": true,
   "editing": false,
+  "selection": false,
   "keyboards": ["com.example.keyboard/.KeyboardService"],
   "settings": {
     "pref_vibration": false,
@@ -202,7 +254,7 @@ Each item is one app, by its package name, and replaces what that app had. In `k
 }
 ```
 
-`apps`, `web`, `reading`, `editing` and `keyboards` are when the profile is used without being chosen: in those apps, in web content, during continuous reading, while text is edited and while one of those keyboards is shown. Keyboards are input method IDs, as the list of keyboards of this phone shows them.
+`apps`, `web`, `reading`, `editing`, `selection` and `keyboards` are when the profile is used without being chosen: in those apps, in web content, during continuous reading, while text is edited, while selection mode is on and while one of those keyboards is shown. Keyboards are input method IDs, as the list of keyboards of this phone shows them.
 
 `settings` holds each setting the profile sets, by its key, with a value of the type the file format reference shows for it now: `true` or `false`, a number, text in quotes, or a list of texts. A setting saved as text, such as a choice in a list, takes text: `"1.5"`, not `1.5`. `null` sets a setting back to its default while the profile is used. Settings of the braille keyboard and braille display have their file before the key, as the reference shows them: `"braille_keyboard/key"`.
 
@@ -216,7 +268,7 @@ API keys, SandFly Pro and the state of the phone, such as which tutorials were s
 { "find": "btw", "replace": "by the way", "regex": false, "wholeWord": true, "app": "", "appName": "" }
 ```
 
-`replace` can be empty, which removes the text. `regex` and `wholeWord` are optional, and the symbol dictionary has neither. `app` is a package name, for an entry used in one app; empty for every app. Regular expressions that repeat a group with repetition or alternatives in it, such as `(a+)+`, are refused. The symbol dictionary holds at most 500 entries, the speech and braille dictionaries at most 5000 after an import.
+`find` is 1 to 1000 characters. `replace` is required, at most 10000 characters, and can be empty, which removes the text. `regex` and `wholeWord` are optional, `false` and `true` by default, and the symbol dictionary has neither. `app` is a package name, for an entry used in one app; empty for every app. In the speech dictionary, `engine` is the package name of a text-to-speech engine, for an entry used only with that engine; missing or empty for every engine. Regular expressions that repeat a group with repetition or alternatives in it, such as `(a+)+`, are refused. The symbol dictionary holds at most 500 entries, the speech and braille dictionaries at most 5000 after an import.
 
 ## Custom braille characters
 
@@ -226,7 +278,7 @@ API keys, SandFly Pro and the state of the phone, such as which tutorials were s
 { "text": ")", "cells": "56-2356", "table": "POLISH" }
 ```
 
-`text` is 1 to 50 characters. `cells` is the dot numbers of each cell, 1 to 8, with cells separated by hyphens; at most 20 cells. `table` is the braille table's code name, such as `"POLISH"`, `"POLISH_COMP8"`, `"UEB"` or `"GERMAN"`; a file exported from Custom braille characters shows the code names of the tables in use. At most 500 custom braille characters are kept.
+`text` is 1 to 50 characters. `cells` is the dot numbers of each cell, 1 to 8, with cells separated by hyphens, spaces or slashes; at most 20 cells. `table` is the braille table's code name, such as `"POLISH"`, `"POLISH_COMP8"`, `"UEB"` or `"GERMAN"`; a file exported from Custom braille characters shows the code names of the tables in use. At most 500 custom braille characters are kept.
 
 ## Custom voice commands
 
@@ -234,47 +286,13 @@ API keys, SandFly Pro and the state of the phone, such as which tutorials were s
 { "phrase": "open mail", "command": "MACRO:Open mail" }
 ```
 
-At most 500 custom voice commands are kept.
+`phrase` is at most 200 characters. At most 500 custom voice commands are kept.
+
 
 ---
 
-## 技能补充（do 步骤与额外测试）
+## 技能补充（官方条目文件参考未覆盖）
 
-官方条目文件参考尚未列出宏界面里“More steps”的 JSON 写法。以下字段来自 SandFly 源码（`talkback/src/main/java/com/google/android/accessibility/talkback/macros/Macros.kt`），供本技能生成可直接导入的宏；如与手机实际导出的文件不一致，以导出文件为准。
-
-### `do` 步骤
-
-“更多步骤”统一写成 `{"type": "do", "do": <键>, ...}`。可用键：
-
-| `do` | 含义 |
-|---|---|
-| `play_sound` / `vibrate` / `play_tone` | 播放声音、振动、音调：`text` 通常是声音名或内容 |
-| `copy_text` / `open_link` / `open_settings` / `share_text` | 复制文本、打开链接、打开设置页、分享文本：`text` 是内容或页面名 |
-| `set_volume` / `set_ringer` | 设置音量或铃声模式 |
-| `press_keys` / `show_message` | 按键（需 Shizuku）、显示消息：`text` 是按键或消息 |
-| `set_value` / `fetch` / `translate` | 保存值、抓取 https 链接、翻译文本：`name` 是值名，`text` 是文本或链接；值与其余宏共用，最多 200 个 |
-| `device_control` | 改快捷面板控件：`name` 是控件名（如 `wifi`、`flashlight`、`brightness`，完整列表见 `api.md` 的 Device controls），`text` 是新值，如 `toggle`、`50%`、`next` |
-| `media` | 媒体键：`text` 如 `playPause`、`next` |
-| `set_timer` / `set_alarm` | `number` 分别是秒数 / 午夜后的分钟数，`text` 是标签 |
-| `call` / `send_message` / `open_camera` | `call` 的 `text` 是号码；`send_message` 的 `name` 是号码、`text` 是消息；`open_camera` 的 `text` 是 `photo` 或 `video` |
-
-示例：
-
-```json
-{ "type": "do", "do": "set_value", "name": "who", "text": "{item}" },
-{ "type": "do", "do": "device_control", "name": "flashlight", "text": "toggle" },
-{ "type": "do", "do": "set_timer", "number": 60, "text": "Tea" }
-```
-
-文本里的 `{name}` 会替换成已保存的值；每次运行还自带 `{item}`、`{clipboard}`、`{time}`、`{date}`、`{battery}`、`{device.wifi}` 等。`sf.macros.run(file, values)` 传入的 `values` 也会填进这些占位符。
-
-### 额外条件测试
-
-除官方表里的 `item`、`focused`、`app`、`keyboard`、`locked`，源码还支持：
-
-| `test` | 字段 | 含义 |
-|---|---|---|
-| `focus_inside` | `label`、`regex`、`field` | 聚焦项在含该文本的项目内部，或聚焦项本身含该文本；**没有** `kind` 字段 |
-| `value` | `name`、`label`、`regex` | 名为 `name` 的值包含 `label`（`regex` 为 true 时按正则）；`label` 为空表示值已设置 |
-
-`"not": true` 反转测试，`"or": true` 把测试分到“或”组；一个条件最多 20 个测试。
+- `sf.macros.run(file, values)` 传入的 `values` 会填进宏文本里的 `{name}` 占位符（见 `references/api.md`）。
+- `device_control` 步骤的完整控件名列表见 `references/api.md` 的 Device controls 一节；官方条目文件只举了 `wifi`/`flashlight`/`brightness` 等例子。
+- `value` 测试的 `name` 可以是不带花括号的自带值名，如 `battery`、`audio`、`device.bluetooth`（开关类设备设置的值是 `on`/`off`）；此用法见用户指南宏章节（`references/macros.md`），官方条目文件未写。

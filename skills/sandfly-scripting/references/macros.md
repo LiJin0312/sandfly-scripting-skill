@@ -1,6 +1,6 @@
 <!--
   本文件是 SandFly 仓库 docs/user-guide/en/16-macros.md 的完整副本（Apache License 2.0）。
-  同步日期：2026-11-24；对应 SandFly 0.7.0。
+  同步日期：2026-12-28；对应 SandFly 27.0。
   用于了解用户在手机上看到的宏步骤名称、条件、录制与运行方式。
   手写宏 JSON 的格式见 references/item-files.md。
 -->
@@ -8,7 +8,7 @@
 
 A macro is a named list of steps that SandFly runs one after another: commands, taps on items, typed text, waits, and steps that check the screen and repeat or skip other steps. Each macro is a command, so a gesture, a keyboard shortcut, a menu item, a voice command or a home screen shortcut can run it.
 
-You make macros in **Macros** in SandFly settings, by adding steps or by recording what you do. Macros aren't available on watches. For scripts, which can do more than macros, see [](#scripts).
+You make macros in **Macros** in SandFly settings, by adding steps or by recording what you do. On watches, macros don't offer the steps that need the phone build; see [](#devices-watch-settings). For scripts, which can do more than macros, see [](#scripts).
 
 ### Make a macro {#macros-add}
 
@@ -21,17 +21,58 @@ You make macros in **Macros** in SandFly settings, by adding steps or by recordi
 
 To make the steps by doing them instead, see [](#macros-record).
 
+To make a macro that runs only in the app in front, open the SandFly menu and choose **Add macro for this app**, or run the command of the same name. SandFly opens the list of the macros of that app in **Macros** and asks for the name of the new macro. The item isn't shown on the lock screen or while SandFly is in front.
+
 ### The Macros screen {#macros-screen}
 
 The **Macros** screen has:
 
 - **Add macro**: makes a macro for all apps.
+- **Add folder**: makes a folder for macros and opens it. See [](#macros-folders).
 - **Add app**: chooses an app and opens the list of its macros, where **Add macro** makes a macro that runs only in that app.
 - **Import from file** and **Export to file**: read macros from a file, or save all macros to one. On the list of an app, **Export to file** saves the macros of that app. See [](#api-item-files).
-- **All apps**: the macros that run in every app.
+- **SandFly directory**: macros that SandFly users uploaded. See [](#profiles-item-directory).
+- **Show as**: shows the folders, apps and macros of the Macros screens as a **List** or a **Grid**. List by default. In a grid, they are cells; headings and actions stay across the screen.
+- **Columns**: while **Show as** is **Grid**, the number of cells in a row: **Automatic**, or 2 to 6. **Automatic**, the default, gives two, or three on screens at least 600 dp wide.
+- **Folders**: the folders of the macros for all apps, with the number of macros in each.
+- **All apps**: the macros for all apps that aren't in a folder.
 - **Apps**: each app that has macros, with the number of its macros. Choose an app to open its list.
 
+The list of an app has **Add macro**, **Add folder**, **Export to file**, the folders of the macros of that app, and its macros that aren't in a folder.
+
 Macros are also saved in settings backups. See [](#profiles).
+
+#### Folders {#macros-folders}
+
+Folders sort the macros of a list. The macros for all apps and the macros of each app have folders of their own. Gestures, keyboard shortcuts, voice commands, menus and home screen shortcuts run a macro in a folder as before. A folder is also a command, which opens a menu of the macros in it. See [](#macros-folder-command).
+
+To put a macro in a folder, choose **Folder** on the screen of the macro, then the folder. **No folder** takes the macro out of its folder, and **Add folder** makes a folder and puts the macro in it. Changing the **App** of a macro takes it out of its folder.
+
+The screen of a folder has:
+
+- **Add macro**: makes a macro in the folder.
+- **Export to file**: saves the macros in the folder. See [](#api-item-files).
+- **Gestures and keyboard shortcut**: the gestures, keyboard shortcut and menus that open the menu of the folder. See [](#macros-folder-command).
+- **Show menu as**: shows the menu of the folder as a **List** or a **Grid**. While it's **Grid**, **Columns** follows it and sets the number of columns. See [](#commands-menu-grid).
+- **Rename**: renames the folder. Renaming it to the name of another folder of the list moves its macros into that folder; the gestures, keys and menus of the renamed folder are removed.
+- **Delete folder**: deletes the folder, after you confirm. Its macros aren't deleted; they move out of the folder. The gestures, keys and menus that open the folder are removed.
+- The macros in the folder.
+
+Folders are saved in item files, settings backups and Settings sync. A macro imported from a file without a folder stays in the folder of the macro it replaces. Uploads to the SandFly directory don't include folders.
+
+#### Run a macro from a folder {#macros-folder-command}
+
+Each folder is a command in the **Macros** category: **Macro folder** and the name of the folder, and for the folders of an app, the name of the app after it. The command opens a menu of the macros in the folder, in their order on the screen of the folder. Choosing a macro runs it. A folder without macros says "No menu items."
+
+To assign a gesture or keyboard shortcut to a folder:
+
+1. In SandFly settings, choose **Macros**, then the folder. For a folder of an app, choose the app first.
+2. Choose **Gestures and keyboard shortcut**.
+3. Choose **Add gesture**, or choose **Keyboard shortcut**. See [](#commands-assign).
+
+On the same screen, **Add to SandFly menu** and **Add to edge menu** add the folder to a menu. In the SandFly menu and in custom menus, a folder is a submenu of its macros. A folder is also in the **Macros** category of **Commands**, and of the command lists of menus, custom reading controls and voice commands.
+
+The menu lists the macros in the folder when it opens, so macros added to the folder later are in it. Renaming the folder keeps its gestures, keys and menus.
 
 ### The macro screen {#macros-macro-screen}
 
@@ -42,14 +83,17 @@ The screen of a macro has:
 - **Record steps**: records steps where **Add step** adds them. See [](#macros-record).
 - **Run only when**: a condition that has to be met for the macro to run. **Always** by default. When the condition isn't met, the macro does nothing, and **Run now** says "Macro not run. Run only when: not met". See [](#macros-conditions).
 - **App**: the app the macro runs in, or **All apps**, the default. A macro with an app runs only while that app is in front; elsewhere, **Run now** says "Macro not run. Runs only in" and the name of the app.
+- **Folder**: the folder that the macro is listed in, or **No folder**. See [](#macros-folders).
+- **Run when an audio device connects** and **Run when an audio device disconnects**: run the macro when an audio device connects or disconnects: **Any device**, **Bluetooth device**, **Wired headphones**, which includes USB audio devices, or one device by name. The list names the devices connected now and those connected before. **Off** by default. See [](#macros-audio-devices).
 - **Show in Actions**: lists the macro in the **Actions** menu and the **Actions** reading control of every item in its app, or in every app for **All apps**, after the actions of the app. Choosing it there runs the macro. Off by default.
 - **Show in Actions only when**: shown with **Show in Actions** on. A condition that has to be met for the focused item to list the macro. With a condition, the macro counts as an action of the item for **Change reading control automatically**, so the **Actions** reading control is selected on it; without one it doesn't.
+- **Stop silently on Not found or Timed out**: the macro stops without speech when the item of a step isn't found or a **Wait until** runs out of time. Off by default.
 - **Steps**: the steps in order. Steps inside an **If** or a repeat are indented.
 - **Gestures and keyboard shortcut**: the gestures, arrow keys, braille cells and keyboard shortcut that run the macro.
 - **Add to home screen**: adds a home screen shortcut that runs the macro on the screen that you open it from. Renaming the macro renames the shortcut; deleting the macro disables it. Not every launcher supports shortcuts.
-- **Rename**, **Export to file** and **Delete macro**.
+- **Rename**, **Export to file**, **Upload to the SandFly directory** and **Delete macro**. An upload includes the macros that the macro runs. See [](#profiles-item-directory).
 
-Choose a step for these actions, which are also accessibility actions on the step: **Edit**, **Add step after**, **Move up**, **Move down** and **Delete**. Deleting an **If** or a repeat also deletes its **Else if**, **Else** and end steps, and keeps the steps inside it. A macro has at most 200 steps.
+Choose a step for these actions, which are also accessibility actions on the step: **Edit**, **Add step after**, **Move up**, **Move down**, **Move to top**, **Move to bottom**, **Move before…** and **Delete**. **Move before…** lists the other steps and moves the step right before the one you choose. Deleting an **If** or a repeat also deletes its **Else if**, **Else** and end steps, and keeps the steps inside it. A macro has at most 200 steps.
 
 When the blocks of a macro don't match, such as an **If** without **End if**, the screen shows the step and the problem under **Steps**, and the macro doesn't run.
 
@@ -74,14 +118,14 @@ When the blocks of a macro don't match, such as an **If** without **End if**, th
 - **Repeat**, **Repeat while**, **End repeat** and **Exit loop**: run steps more than once. See [](#macros-repeat).
 - **Stop macro**: stops the macro.
 
-When a step fails, SandFly says "Macro stopped. Failed:" and the step, and the macro stops. When the item of a step isn't found, SandFly says "Macro stopped. Not found:" and the item text. A **Wait until** that runs out of time says "Macro stopped. Timed out:" and the step.
+When a step fails, SandFly says "Macro stopped. Failed:" and the step, and the macro stops. When the item of a step isn't found, SandFly says "Macro stopped. Not found:" and the item text. A **Wait until** that runs out of time says "Macro stopped. Timed out:" and the step. With **Stop silently on Not found or Timed out** on, the macro stops without speech in these two cases.
 
 #### Find items {#macros-find-items}
 
 The steps and tests that find an item have these fields:
 
 - **Item text**: the text to look for.
-- **Regular expression**: reads **Item text** as a regular expression, matched anywhere in the text and ignoring case. Repeated groups can't contain repetition or `|`, such as `(a+)+`.
+- **Regular expression**: reads **Item text** as a regular expression, matched anywhere in the text and ignoring case. Repeated groups can't contain repetition or `|`, such as `(a+)+`. See [](#speech-regular-expressions).
 - **Match in**: where to look. **Any text**, the default, or only **Text**, **Description**, **Hint**, **State**, **Tooltip** or **Resource ID**. A resource ID matches with or without its package, so `send` matches `com.example:id/send`.
 - **Item type**, except in **Focus is inside an item**: **Any type**, the default, or only items that are **Clickable**, **Long-clickable**, **Editable**, **Scrollable**, **Adjustable**, **Checkable**, **Checked**, **Selected**, **Heading** or **Enabled**. With **Clickable**, **Tap item** taps a button and not a heading with the same text. Tests ask for the item type after the text.
 
@@ -104,15 +148,18 @@ To see what an item has in each field and which item types it is, use **Inspect 
 - **Call**: calls a phone number.
 - **Send message**: writes a message to a phone number.
 - **Open camera**: for a photo or a video.
-- **Press keys**: presses keys, such as `tab enter`. Needs Shizuku. See [](#updates).
+- **Press keys**: presses keys, such as `tab enter`. Needs Shizuku. See [](#updates-shizuku).
 - **Show message**: shows a dialog with a text, and waits until you close it.
 - **Set value**: keeps a text as a value with a name.
 - **Fetch link**: keeps the text at an https address as a value.
 - **Translate text**: translates a text into the language of the device and keeps it as a value. See [](#translation).
+- **Ask AI**: sends a text, such as `Summarize this: {clipboard}`, to the AI service in use and keeps the answer as a value. Text only, no screenshot. With SandFly Pro, the request counts toward the monthly allowance. When there is no AI service or the request fails, the macro stops. See [](#descriptions-ai-services).
 
 Value names use letters, digits, dots, dashes and underscores. Values are kept between runs, for all your macros together.
 
-The texts of **Speak text**, **Type text** and the steps above can hold values as `{name}`, and these values that every run has: `{item}`, the text of the focused item; `{clipboard}`; `{time}`; `{date}`; `{battery}`, the battery level; and `{device.wifi}` and the like, the state of a device setting.
+The texts of **Speak text**, **Type text** and the steps above can hold values as `{name}`, and these values that every run has: `{item}`, the text of the focused item; `{clipboard}`; `{time}`; `{date}`; `{battery}`, the battery level; `{audio}`, the names of the connected audio devices, such as Bluetooth headphones, separated by commas; and `{device.wifi}` and the like, the state of a device setting.
+
+To add a value to a text, choose **Insert value** under the text field, then the value. The values that your steps keep are listed first. SandFly types the name of the value at the cursor, in braces. A text can have up to 10,000 characters, and so can a value.
 
 ### Conditions {#macros-conditions}
 
@@ -128,14 +175,14 @@ The tests are:
 - **App in front**: an app is in front.
 - **Keyboard shown**: the on-screen keyboard is shown.
 - **Screen locked**: the lock screen is shown.
-- **Value**: a value contains a text, or, with **Contains** empty, is set. With **Regular expression**, the text is a regular expression.
+- **Value**: a value contains a text, or, with **Contains** empty, is set. The name can also be one of the values every run has, without braces, such as `battery`, `audio` or `device.bluetooth`; a device setting that is a switch is `on` or `off`, so `device.bluetooth` is whether Bluetooth is on, not whether a device is connected. `audio` is set while an audio device is connected. With **Regular expression**, the text is a regular expression, found anywhere in the value and ignoring case. See [](#speech-regular-expressions).
 
 When a condition has tests, **Add test** first asks for **Join with and** or **Join with or**. Choose a test for these actions:
 
 - **Edit**.
 - **Change to**: reverses the test, such as **Keyboard hidden**, **Screen unlocked**, **No item on screen** or **App not in front**.
 - **Join with and** or **Join with or**, for tests after the first.
-- **Move up**, **Move down** and **Delete**.
+- **Move up**, **Move down**, **Move to top**, **Move to bottom**, **Move before…** and **Delete**.
 
 "And" goes before "or": the condition is met when all the tests of one of the groups that "or" separates are met. A condition has at most 20 tests.
 
@@ -146,7 +193,7 @@ When a condition has tests, **Add test** first asks for **Join with and** or **J
 #### Repeat {#macros-repeat}
 
 - **Repeat**: runs the steps up to **End repeat** a number of times, from 1 to 1,000.
-- **Repeat while**: runs the steps up to **End repeat** while a condition is met, up to 1,000 times in one run of the macro. After 1,000 times, SandFly says "Macro stopped. Repeated 1000 times:" and the step, and the macro stops.
+- **Repeat while**: runs the steps up to **End repeat** while a condition is met, up to 1,000 times in one run of the macro. After 1,000 times, SandFly says "Macro stopped. Repeated 1000 times:" and the step, and the macro stops. When a step with an item fails inside **Repeat while** and the condition is no longer met, the repeat ends and the macro goes on after **End repeat**.
 - **Exit loop**: goes on after the **End repeat** of the repeat that it is in.
 
 **Add step** adds a repeat with its **End repeat**, and the steps that you add next go inside it.
@@ -191,9 +238,29 @@ Recorded steps find items by their whole text, as a regular expression. Edit the
 - The **Actions** menu or reading control, with **Show in Actions** on.
 - A home screen shortcut, with **Add to home screen**.
 - A voice command: say the name of the macro, or "run the" name "macro". A custom voice command can run it too. See [](#voice-commands).
+- An audio device that connects or disconnects, with **Run when an audio device connects** or **Run when an audio device disconnects**. See [](#macros-audio-devices).
 - **Run now** on the macro screen.
 
+In the **Macros** category of command lists, such as when you add a gesture, keyboard shortcut or braille display keys, the macros are listed by folder and app, in this order:
+
+- Each folder of the macros for all apps, named **Macro folder** and the name of the folder.
+- **All apps**: the macros for all apps that aren't in a folder.
+- For each app: each of its folders, named **Macro folder**, the name of the folder and the name of the app, then the app, with its macros that aren't in a folder.
+- **Macros**: the folder commands, **Stop macro** and **Record a macro**.
+
 Starting a macro stops the macro that is running. The **Stop macro** command stops the macro running. Deleting a macro removes it from the gestures, keys and menus that run it.
+
+### Run a macro when an audio device connects {#macros-audio-devices}
+
+To run a macro when headphones connect, such as one with a **Speak text** step that says `{battery}` and a step that runs the **Read notifications** command:
+
+1. Open the macro.
+2. Choose **Run when an audio device connects**.
+3. Choose **Any device**, **Bluetooth device**, **Wired headphones** or the name of the device.
+
+The macro runs about 1.5 seconds after the device connects, with the screen on or off, and also while the phone is locked. A device that disconnects and connects again within that time doesn't run it. It doesn't run for devices connected when SandFly starts, while SandFly is paused, or while another macro runs. **Run only when** and **App** still apply. When one device runs several macros, they run one after another.
+
+A run started this way has these values: `{audio.device}`, the name of the device; `{audio.type}`, `bluetooth` or `wired`; and `{audio.connected}`, `on` when it connected and `off` when it disconnected.
 
 ### Inspect items for macros {#macros-inspect}
 
@@ -203,6 +270,7 @@ Starting a macro stops the macro that is running. The **Stop macro** command sto
 - **Item types**: the item types that the item is, such as **Clickable** or **Heading**.
 - **Items inside**: the texts of the items inside it.
 - **Script details**: the resource ID, role, class and other details that scripts use.
+- **Properties**: the states, such as checked, focusable or password; the actions, with the labels the app gives them; the row and column in a list or table; the bounds on the screen; the type and title of the window; the number of items directly inside; and the depth, the number of items the item is inside.
 - **App**: the app, activity and window.
 
 Activate a line to copy its value. **Copy all** copies all the details as text. In builds with scripts, **Add a rule for this item** opens the script builder with the item. See [](#scripts).
